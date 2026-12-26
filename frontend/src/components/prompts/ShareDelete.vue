@@ -7,7 +7,7 @@
       <div class="confirm-prompt__text">
         <h2 class="confirm-prompt__title">Revoke share link?</h2>
         <p class="confirm-prompt__message">
-          {{ $t("prompts.deleteMessageShare", { path: "" }) }}
+          {{ $t("prompts.deleteMessageShare") }}
         </p>
       </div>
     </div>

@@ -2,7 +2,7 @@
 
 All notable changes to **vitrine**.
 
-## v4.0.0 — In development
+## v4.0.0 — A new interface, live updates and safer transfers
 
 > **Upgrading from 3.x:** the 3.x deprecation shims are gone. If you start
 > vitrine with any old hyphenated flag (`--baseurl`, `--cache-dir`,
@@ -150,6 +150,8 @@ All notable changes to **vitrine**.
   created on first sign-in, admin rights follow a group, and password
   sign-in can stay as a fallback. Configure with `vitrine config set
   --auth.method=oidc --oidc.*`.
+  It has been tested against a simulated provider only, so please report how
+  it goes with yours; password sign-in stays on until you turn it off.
 - **Two-factor sign-in.** Users can require a code from an authenticator
   app after their password (Settings → Profile), with ten single-use
   recovery codes. Codes can't be reused, failed codes share the login
