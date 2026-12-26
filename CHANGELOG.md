@@ -272,6 +272,9 @@ All notable changes to **vitrine**.
 - **Security: JavaScript packages** with known advisories updated, including
   DOMPurify 3.5.2, vue-i18n 11.4.29 and Vite 8.3.8. `pnpm audit` is clean, build
   and test tools included.
+- **Security: Alpine packages are upgraded when the image is built**, which
+  brings in fixes for busybox (CVE-2026-124747, CVE-2026-140044,
+  CVE-2026-38754) and OpenSSL (CVE-2026-107494, CVE-2026-124709).
 - **Go module path is now `github.com/csummers-dev/vitrine/v4`**, matching
   the major version. Only matters if you build from source with custom
   `-ldflags`.

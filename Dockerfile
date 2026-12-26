@@ -80,7 +80,10 @@ ENV GID=1000
 # poppler-utils → pdftoppm (PDF first-page rasterizer for row thumbnails);
 # ttf-dejavu so text-heavy first pages render legibly; su-exec → drop from root
 # to PUID:PGID in the entrypoint. Then create the default (1000) user.
-RUN apk --no-cache add poppler-utils ttf-dejavu su-exec && \
+# `upgrade` first: the base image's own packages (busybox, openssl) lag behind
+# Alpine's security fixes, and the release scan stops on a fixable one.
+RUN apk --no-cache upgrade && \
+    apk --no-cache add poppler-utils ttf-dejavu su-exec && \
     addgroup -g $GID user && \
     adduser -D -u $UID -G user user
 
