@@ -227,13 +227,15 @@
             <audio v-else-if="req.type === 'audio'" :src="raw" controls></audio>
           </div>
 
-          <!-- QR code -->
+          <!-- QR code. Dark on white with a quiet border in both themes:
+               cameras can't read dark on dark. -->
           <div class="share__info-qr">
             <qrcode-vue
               :value="link"
               :size="140"
               level="M"
-              background="transparent"
+              background="white"
+              :margin="2"
             />
             <span class="share__info-qr-caption">Scan to open this share</span>
           </div>

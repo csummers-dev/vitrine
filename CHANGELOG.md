@@ -82,6 +82,12 @@ All notable changes to **vitrine**.
   and a Cancel button. It only appeared once the transfer had ended or
   failed. Transfers cut off by a restart now show up right away, with
   Retry. Both problems are in 3.x as well.
+- **Replacing a file by uploading is safe to cancel.** The old file was
+  emptied when the upload began, so cancelling it or losing the connection
+  lost both versions. It now stays until the new one is complete.
+- **Empty files stay.** An uploaded file of 0 bytes was removed again three
+  minutes later. Both upload problems are in 3.x as well.
+- The QR code on share pages can be scanned in the dark theme.
 - **Transfers** carry on with the remaining items when one fails, and the
   panel says that something failed instead of "Transfers complete". Moving a
   folder to another drive no longer fails over a leftover link or a socket

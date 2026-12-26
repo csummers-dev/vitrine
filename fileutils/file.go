@@ -99,6 +99,10 @@ func CopyFile(afs afero.Fs, source, dest string, fileMode, dirMode fs.FileMode) 
 	return copyFile(context.Background(), afs, source, dest, fileMode, dirMode, nopProgress{}, &created{})
 }
 
+// PartialPath is partialPath for the upload handlers, which replace files the
+// same way.
+func PartialPath(dest string) string { return partialPath(dest) }
+
 // partialPath is where a file that replaces an existing one is written until
 // it's complete. The name is fixed per destination, so an attempt that was cut
 // off (a crash) is overwritten by the next one, and short, so it fits next to a
