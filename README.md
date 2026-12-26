@@ -258,7 +258,7 @@ Search answers from an in-memory index that updates as changes are reported. As 
 
 - **Storage** (sidebar) maps the open folder as a treemap coloured by file type, with the largest files beside it and the drive's free space above. Click a folder to go into it; right-click a block to open it, show it in the listing or move it to the Trash. The ranked list is the keyboard and screen-reader equivalent of the map.
 - **Duplicates** compares files by content, not name: only files of the same size are read, and their hashes are cached (in `vitrine-hashes.db`), so a second scan is quick. Choose a folder, a smallest size and folders to skip; then keep the newest, the oldest or the copies in a chosen folder with one click. Nothing is selected for you, and deleting goes to the Trash.
-- **Smart folders.** Search, then *Save this search* to keep it in the sidebar. Searches understand `type:` (image, video, audio, pdf, text, archive), `ext:`, `size:>4GB` / `size:<1MB`, `added:7d` and plain words. A smart folder opens as an ordinary listing and stays current as files change.
+- **Smart folders.** Search, then *Save this search* to keep it in the sidebar. Searches understand `type:` (image, video, audio, pdf, text, archive), `ext:`, `size:>4GB` / `size:<1MB`, `added:7d` and plain words (a name has to contain all of them, in any order). A smart folder opens as an ordinary listing and stays current as files change.
 
 #### Extracting archives
 

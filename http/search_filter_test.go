@@ -59,12 +59,23 @@ func TestSearchFilterLenient(t *testing.T) {
 	}
 }
 
+func TestSearchFilterNeedsEveryWord(t *testing.T) {
+	f := parseSearchFilter(url.Values{"q": {"x264 1080p"}})
+	if !f.match("Film.1080p.x264.mp4", false, 1, time.Time{}) {
+		t.Error("a name with both words, in another order, should match")
+	}
+	if f.match("Film.1080p.x265.mp4", false, 1, time.Time{}) {
+		t.Error("a name with only one of the words should not match")
+	}
+}
+
 func TestSearchKind(t *testing.T) {
 	cases := []struct{ name, kind, typ string }{
 		{"IMG_1.HEIC", "image", "image"},
 		{"song.flac", "audio", "audio"},
 		{"film.ts", "video", "video"},
 		{"notes.md", "text", "text"},
+		{"album.m3u", "text", "text"},
 		{"book.pdf", "pdf", "pdf"},
 		{"backup.tar.gz", "archive", "blob"},
 		{"Makefile", "", "blob"},

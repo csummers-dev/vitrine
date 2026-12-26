@@ -14,7 +14,7 @@ import (
 // searches can say "videos over 4 GB" or "photos from the last week").
 // Tags are matched separately, in one batched lookup after the walk.
 type searchFilter struct {
-	q    string // lowercased basename substring
+	q    string // lowercased words the name has to contain, in any order
 	ext  string // lowercased extension, no dot
 	kind string // image | video | audio | pdf | text | archive
 	// minSize/maxSize are inclusive byte bounds; -1 when unset.
@@ -72,8 +72,11 @@ func (f searchFilter) match(name string, isDir bool, size int64, mod time.Time) 
 	if !f.newer.IsZero() && mod.Before(f.newer) {
 		return false
 	}
-	if f.q != "" && !strings.Contains(strings.ToLower(name), f.q) {
-		return false
+	lower := strings.ToLower(name)
+	for _, word := range strings.Fields(f.q) {
+		if !strings.Contains(lower, word) {
+			return false
+		}
 	}
 	return true
 }
@@ -88,7 +91,7 @@ func init() {
 		"video":   "mp4 m4v mkv mov avi webm wmv flv mpg mpeg ts m2ts 3gp ogv",
 		"audio":   "mp3 m4a m4b flac wav ogg oga opus aac wma aiff alac ape",
 		"pdf":     "pdf",
-		"text":    "txt md markdown csv tsv json yaml yml toml ini conf log xml html htm css js go py rb rs java c h cpp sh srt vtt",
+		"text":    "txt md markdown csv tsv json yaml yml toml ini conf log xml html htm css js go py rb rs java c h cpp sh srt vtt m3u m3u8 pls",
 		"archive": "zip 7z rar tar gz tgz bz2 tbz2 xz txz zst lz4 cbz cbr",
 	} {
 		for _, e := range strings.Fields(exts) {

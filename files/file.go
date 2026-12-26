@@ -256,6 +256,12 @@ func (i *FileInfo) detectType(modify, saveContent, readHeader bool, calcImgRes b
 		mimetype = http.DetectContentType(header())
 	}
 
+	// A playlist has an audio MIME type but it's a text file: there is no sound
+	// or cover in it. As text it can be read, and it stays out of play queues.
+	if isPlaylist(i.Name) {
+		mimetype = "text/plain"
+	}
+
 	switch {
 	case strings.HasPrefix(mimetype, "video"):
 		i.Type = "video"
@@ -324,6 +330,14 @@ func (i *FileInfo) detectType(modify, saveContent, readHeader bool, calcImgRes b
 	}
 
 	return nil
+}
+
+func isPlaylist(name string) bool {
+	switch strings.ToLower(filepath.Ext(name)) {
+	case ".m3u", ".m3u8", ".pls":
+		return true
+	}
+	return false
 }
 
 func calculateImageResolution(fSys afero.Fs, filePath string) (*ImageResolution, error) {
