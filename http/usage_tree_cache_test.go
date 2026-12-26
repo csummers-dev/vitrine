@@ -22,22 +22,48 @@ func TestUsageTreeCache(t *testing.T) {
 		return &usagetree.Result{Root: &usagetree.Node{Size: int64(builds)}}, nil
 	}
 
-	_, _, _ = c.get("k", false, build)
-	_, _, _ = c.get("k", false, build)
-	if builds != 1 {
-		t.Fatalf("cached tree rebuilt: %d builds", builds)
+	get := func(key string, fresh bool) usageTreeEntry {
+		t.Helper()
+		e, err := c.get(key, fresh, build)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return e
 	}
-	_, _, _ = c.get("k", true, build) // refresh=1
+
+	get("k", false)
+	if e := get("k", false); builds != 1 || e.stale {
+		t.Fatalf("cached tree: %d builds, stale %v", builds, e.stale)
+	}
+	if e := get("k", true); builds != 2 || e.stale { // refresh=1
+		t.Fatalf("refresh: %d builds, stale %v", builds, e.stale)
+	}
+
+	// Old, or changed since: still served at once, but marked.
 	clock = clock.Add(usageTreeTTL + time.Second)
-	_, _, _ = c.get("k", false, build) // expired
+	if e := get("k", false); builds != 2 || !e.stale {
+		t.Errorf("expired: %d builds, stale %v", builds, e.stale)
+	}
+	get("k", true)
 	deliver(events.FilesChanged{Dir: "/x"})
-	res, _, _ := c.get("k", false, build) // cleared by a change
-	if builds != 4 || res.Root.Size != 4 {
-		t.Errorf("builds = %d", builds)
+	if e := get("k", false); builds != 3 || !e.stale || e.res.Root.Size != 3 {
+		t.Errorf("after a change: %d builds, stale %v", builds, e.stale)
+	}
+	if e := get("k", true); builds != 4 || e.stale {
+		t.Errorf("refreshed after a change: %d builds, stale %v", builds, e.stale)
+	}
+
+	// A change while measuring may or may not be in the result.
+	e, err := c.get("busy", false, func() (*usagetree.Result, error) {
+		deliver(events.FilesChanged{Dir: "/x"})
+		return build()
+	})
+	if err != nil || !e.stale {
+		t.Errorf("changed during the walk: stale %v, err %v", e.stale, err)
 	}
 
 	for i := range usageTreeMaxEntries + 5 {
-		_, _, _ = c.get(string(rune('a'+i)), false, build)
+		get(string(rune('a'+i)), false)
 	}
 	if len(c.entries) > usageTreeMaxEntries {
 		t.Errorf("cache grew to %d entries", len(c.entries))

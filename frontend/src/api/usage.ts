@@ -29,6 +29,9 @@ export interface UsageTree {
   root: UsageNode;
   largest: UsageFile[];
   computedAt: string;
+  /** Measured a while ago, or files have changed since: ask again with
+   *  `refresh` for current numbers. */
+  stale?: boolean;
   disk?: { total: number; used: number };
 }
 

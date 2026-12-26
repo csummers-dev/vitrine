@@ -32,6 +32,9 @@
             {{ humanSize(tree.root.size) }} in
             {{ tree.root.files.toLocaleString() }}
             {{ tree.root.files === 1 ? "file" : "files" }}
+            <span v-if="updating" data-testid="storage-updating">
+              · measured {{ timeAgo(tree.computedAt) }}, updating…</span
+            >
           </template>
           <template v-else-if="failed">Couldn’t measure this folder</template>
         </template>
@@ -101,7 +104,7 @@
           >
           <UiButton
             icon="rotate-ccw"
-            :loading="loading"
+            :loading="loading || updating"
             title="Measure again"
             @click="load(true)"
             >Refresh</UiButton
@@ -193,8 +196,14 @@
               class="storage-map__loading"
               data-testid="storage-loading"
             >
-              <Icon name="loader-circle" :size="18" class="storage-spin" />
-              <span>Measuring {{ currentName }}…</span>
+              <span class="storage-map__busy">
+                <Icon name="loader-circle" :size="18" class="storage-spin" />
+                <span>Measuring {{ currentName }}…</span>
+              </span>
+              <span v-if="slow" class="storage-map__slow"
+                >The first time can take a few minutes for a big library. You
+                can leave this page; it carries on.</span
+              >
             </div>
           </div>
           <ul class="storage-legend" aria-hidden="true">
@@ -282,6 +291,7 @@ import { fileIcon, fileIconColor } from "@/utils/fileIcon";
 import { getScan } from "@/api/dupes";
 import { encodePath } from "@/utils/url";
 import { filesize } from "@/utils";
+import { timeAgo } from "@/utils/relativeTime";
 import { useAuthStore } from "@/stores/auth";
 import { useFileStore } from "@/stores/file";
 import { useRootLabel } from "@/composables/useRootLabel";
@@ -333,6 +343,11 @@ const crumbs = computed(() => {
 const tree = ref<UsageTree | null>(null);
 const loading = ref(false);
 const failed = ref(false);
+/** Showing the last measurement while a new one runs. */
+const updating = ref(false);
+/** The first measurement is taking long enough to say so. */
+const slow = ref(false);
+let slowTimer: ReturnType<typeof setTimeout> | undefined;
 let controller: AbortController | null = null;
 
 const load = async (refresh = false) => {
@@ -340,11 +355,16 @@ const load = async (refresh = false) => {
   controller = new AbortController();
   const signal = controller.signal;
   loading.value = true;
+  updating.value = false;
+  slow.value = false;
+  clearTimeout(slowTimer);
+  slowTimer = setTimeout(() => (slow.value = true), 5000);
   try {
     const res = await usageTree(currentPath.value, { refresh, signal });
     if (signal.aborted) return;
     tree.value = res;
     failed.value = false;
+    if (res.stale && !refresh) void update(signal);
     focusIndex.value = 0;
     document.title = `Storage · ${currentName.value}`;
   } catch (e) {
@@ -352,7 +372,23 @@ const load = async (refresh = false) => {
     tree.value = null;
     failed.value = true;
   } finally {
-    if (!signal.aborted) loading.value = false;
+    if (!signal.aborted) {
+      loading.value = false;
+      clearTimeout(slowTimer);
+    }
+  }
+};
+
+/** Replace a stale tree with a new measurement, without hiding it meanwhile. */
+const update = async (signal: AbortSignal) => {
+  updating.value = true;
+  try {
+    const res = await usageTree(currentPath.value, { refresh: true, signal });
+    if (!signal.aborted) tree.value = res;
+  } catch {
+    // The older numbers stay, and say when they're from.
+  } finally {
+    if (!signal.aborted) updating.value = false;
   }
 };
 
@@ -420,6 +456,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   observer?.disconnect();
   controller?.abort();
+  clearTimeout(slowTimer);
 });
 
 interface Block {
@@ -751,10 +788,20 @@ const menuItems = computed<MenuItem[]>(() => {
   background: var(--color-canvas);
   border: 1px solid var(--color-line);
 }
+.storage-map__busy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.storage-map__slow {
+  max-width: 340px;
+  text-align: center;
+}
 .storage-map__loading {
   position: absolute;
   inset: 0;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 8px;

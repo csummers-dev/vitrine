@@ -115,3 +115,22 @@ test("hovering a folder keeps its contents on top", async ({ app }) => {
   await app.mouse.move(strip.x + 20, strip.y + 8);
   await film.click({ trial: true, timeout: 3000 });
 });
+
+test("shows the last measurement while a new one runs", async ({
+  app,
+  fake,
+}) => {
+  fake.staleUsage = true;
+  fake.delays["/usage/tree"] = 700;
+  await app.getByRole("button", { name: "Storage", exact: true }).click();
+  // The old numbers are there to look at, and say so.
+  await expect(app.getByTestId("storage-updating")).toContainText("updating…");
+  await expect(
+    app.getByTestId("storage-largest").getByRole("button").first()
+  ).toContainText("film.mp4");
+  await expect(app.getByTestId("storage-loading")).toHaveCount(0);
+
+  await expect(app.getByTestId("storage-updating")).toHaveCount(0);
+  const asked = fake.calls.filter((c) => c.path.startsWith("/usage/tree"));
+  expect(asked.map((c) => c.query.refresh ?? "")).toEqual(["", "1"]);
+});
