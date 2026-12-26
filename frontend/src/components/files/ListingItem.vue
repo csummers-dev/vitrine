@@ -266,6 +266,8 @@ import { shortWhen } from "@/utils/relativeTime";
 import { files as api } from "@/api";
 import { removePrefix } from "@/api/utils";
 import { useFolderSizes } from "@/composables/useFolderSizes";
+import { fetchListingEarly } from "@/utils/listingCache";
+import { preloadViewer } from "@/utils/viewers";
 import urlUtil from "@/utils/url";
 import * as upload from "@/utils/upload";
 import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from "vue";
@@ -562,12 +564,19 @@ const onThumbError = () => {
 // dedupes by (url, mod) and is a no-op when already cached/in-flight.
 watch(
   () => [props.url, props.isDir, props.modified] as const,
-  () => {
+  (_now, _old, onCleanup) => {
+    // Scrolled away or left the folder: a size not yet measured isn't needed.
+    const left = new AbortController();
+    onCleanup(() => left.abort());
     // Only for the user's own files: a shared folder's row has a /share/
     // URL that /api/folder-size can't resolve, and for a visitor who isn't
     // signed in the call came back 401, which signs out (to the login page).
     if (props.isDir && props.url?.startsWith("/files/")) {
-      void folderSizes.ensure(props.url, String(props.modified ?? ""));
+      void folderSizes.ensure(
+        props.url,
+        String(props.modified ?? ""),
+        left.signal
+      );
     }
   },
   { immediate: true }
@@ -939,10 +948,20 @@ const dragStart = (event: DragEvent) => {
 // index up via `rowPointerDown`; the parent decides whether the gesture
 // elevates into a drag. Interactive children + read-only rows opt out here
 // so the parent never needs to know a row's internals.
+/** Pressing a row usually opens it a moment later: start on that now. */
+const loadEarly = (event: PointerEvent) => {
+  if (event.button !== 0 || event.shiftKey || event.ctrlKey || event.metaKey)
+    return;
+  if (!props.url?.startsWith("/files/")) return;
+  if (props.isDir) fetchListingEarly(props.url);
+  else preloadViewer(props.name, props.type);
+};
+
 const onRowPointerDown = (event: PointerEvent) => {
   if (props.readOnly) return;
   const t = event.target as HTMLElement | null;
   if (t?.closest("button, a, input")) return;
+  loadEarly(event);
   emit("rowPointerDown", event, props.index);
 };
 

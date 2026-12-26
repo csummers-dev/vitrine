@@ -54,7 +54,6 @@ import {
   ref,
   watch,
 } from "vue";
-import { files as api } from "@/api";
 import { storeToRefs } from "pinia";
 import { useFileStore } from "@/stores/file";
 import { useLayoutStore } from "@/stores/layout";
@@ -75,11 +74,13 @@ import { useFavorites } from "@/composables/useFavorites";
 import { useRootLabel } from "@/composables/useRootLabel";
 import { useSavedSearches } from "@/composables/useSavedSearches";
 import { runSavedSearch } from "@/utils/savedSearchListing";
+import * as listings from "@/utils/listingCache";
+import { preloadPreviewWhenIdle, viewers } from "@/utils/viewers";
 import { useTagsStore } from "@/stores/tags";
 import { useAuthStore } from "@/stores/auth";
 
 const Editor = defineAsyncComponent(() => import("@/views/files/Editor.vue"));
-const Preview = defineAsyncComponent(() => import("@/views/files/Preview.vue"));
+const Preview = defineAsyncComponent(viewers.preview);
 
 const layoutStore = useLayoutStore();
 const fileStore = useFileStore();
@@ -102,7 +103,7 @@ const savedSearchId = computed(() =>
 /** Fetch the listing for the current route: the folder itself, or the
  *  results of the saved search named in `?saved=`. */
 const fetchListing = async (url: string, signal: AbortSignal) => {
-  if (!savedSearchId.value) return api.fetch(url, signal);
+  if (!savedSearchId.value) return listings.fetchListing(url, signal);
   const saved = savedSearches.get(savedSearchId.value);
   if (!saved) {
     throw new StatusError("This saved search was deleted.", 404);
@@ -206,6 +207,7 @@ const currentView = computed(() => {
 // Define hooks
 onMounted(() => {
   fetchData();
+  preloadPreviewWhenIdle();
   fileStore.isFiles = true;
   window.addEventListener("keydown", keyEvent);
 });
@@ -290,6 +292,26 @@ const applyPreSelection = (priorSelection: string[] = []) => {
   for (const idx of indices) fileStore.selected.push(idx);
 };
 
+const selectedPaths = (): string[] =>
+  fileStore.selected
+    .map((i) => fileStore.req?.items[i]?.path)
+    .filter((p): p is string => p !== undefined);
+
+/** The view shows this folder or file, and is ready to use. */
+const showListing = (res: Resource, priorSelection: string[]) => {
+  fileStore.updateRequest(res);
+  // Title format: "<folder | root label | My files> - vitrine".
+  // At the storage root the listing has no folder name, so fall back to the
+  // user's custom root label (nav.rootLabel pref) and finally "My files" —
+  // mirroring the sidebar quick-link and the listing header.
+  document.title = `${res.name || rootLabel.value || t("sidebar.myFiles")} - ${brand}`;
+  layoutStore.loading = false;
+
+  // Restores selection (preselect queue, same-folder refresh, or the
+  // previously visited child folder on up-navigation).
+  applyPreSelection(priorSelection);
+};
+
 const fetchData = async (opts: { silent?: boolean } = {}) => {
   // A SILENT reload revalidates the SAME folder in place: keep the current rows
   // on screen and skip the loading skeleton, so a background refresh (the
@@ -303,12 +325,7 @@ const fetchData = async (opts: { silent?: boolean } = {}) => {
   // Snapshot the selected items' paths BEFORE clearing, so a refresh that lands
   // back in the same folder can restore the selection (see applyPreSelection).
   // Decoded paths survive the reload even though the row indices won't.
-  const priorSelection =
-    fileStore.selected.length > 0
-      ? fileStore.selected
-          .map((i) => fileStore.req?.items[i]?.path)
-          .filter((p): p is string => p !== undefined)
-      : [];
+  let priorSelection = selectedPaths();
 
   // Reset view information.
   fileStore.reload = false;
@@ -330,22 +347,48 @@ const fetchData = async (opts: { silent?: boolean } = {}) => {
   // Cancel the ongoing request
   fetchDataController.abort();
   fetchDataController = new AbortController();
+  // A folder opened lately is shown as it was, while it's fetched again.
+  let shown: Resource | null = null;
   try {
-    const res = await fetchListing(url, fetchDataController.signal);
+    const answer = fetchListing(url, fetchDataController.signal);
+    const known =
+      silent || savedSearchId.value ? null : listings.recallListing(url);
+    if (known) {
+      answer.catch(() => {}); // handled below, once it's awaited
+      // Let the listing see `loading` first: it notes the scroll position of
+      // the folder being left, and starts the next one at the top.
+      await nextTick();
+      if (seq !== fetchSeq) return;
+      known.sorting = authStore.user?.sorting ?? known.sorting;
+      showListing(known, priorSelection);
+      shown = known;
+    }
+
+    const res = await answer;
     // A newer fetchData superseded this one — it now owns the view.
     if (seq !== fetchSeq) return;
+    if (!savedSearchId.value) listings.keepListing(url, res);
+    if (shown) {
+      if (listings.sameListing(shown, res)) return;
+      // Something changed meanwhile. As for any refresh, not mid-action.
+      if (userBusy.value) {
+        pendingReload.value = true;
+        return;
+      }
+      priorSelection = selectedPaths();
+    }
     // For a silent reload the old rows stayed up the whole time; clear the
     // (now stale-indexed) selection in the SAME synchronous step as swapping in
     // the new data + re-resolving it, so there's no intermediate frame with the
     // selection blanked. Non-silent already cleared it up front.
-    if (silent) {
+    if (silent || shown) {
       fileStore.selected = [];
       fileStore.multiple = false;
     }
     // 7.2: time from the data arriving to the rows painted, as a
     // performance measure ("vitrine:listing-render") the e2e budget reads.
     performance.mark("vitrine:listing-data");
-    fileStore.updateRequest(res);
+    showListing(res, priorSelection);
     void nextTick(() =>
       requestAnimationFrame(() =>
         setTimeout(() => {
@@ -360,21 +403,12 @@ const fetchData = async (opts: { silent?: boolean } = {}) => {
         }, 0)
       )
     );
-    // Title format: "<folder | root label | My files> - vitrine".
-    // At the storage root the listing has no folder name, so fall back to the
-    // user's custom root label (nav.rootLabel pref) and finally "My files" —
-    // mirroring the sidebar quick-link and the listing header.
-    document.title = `${res.name || rootLabel.value || t("sidebar.myFiles")} - ${brand}`;
-    layoutStore.loading = false;
-
-    // Restores selection (preselect queue, same-folder refresh, or the
-    // previously visited child folder on up-navigation).
-    applyPreSelection(priorSelection);
   } catch (err) {
     // Superseded by a newer fetchData: that call now owns `loading` / `req` /
     // `error`, so this stale (usually aborted) call must stay out of its way —
     // clearing the spinner here would yank it from under the live fetch.
     if (seq !== fetchSeq) return;
+    listings.forgetListing(url);
     // We're the latest fetch. Unlike before, we do NOT early-return on a bare
     // cancellation: if the latest request is aborted with no successor (a
     // teardown, or a reload that raced another fetch), nothing else would ever

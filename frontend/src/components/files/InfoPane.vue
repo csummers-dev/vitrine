@@ -403,14 +403,17 @@ watch(
       fileStore.selected.slice(),
       fileStore.req?.url,
     ] as const,
-  () => {
+  (_now, _old, onCleanup) => {
     const req = fileStore.req;
     if (!isOpen.value || !req) return;
+    const left = new AbortController();
+    onCleanup(() => left.abort());
     if (req.url && selectedCount.value === 0)
-      void folderSizes.ensure(req.url, modKey(req));
+      void folderSizes.ensure(req.url, modKey(req), left.signal);
     for (const i of fileStore.selected) {
       const it = req.items[i];
-      if (it?.isDir && it.url) void folderSizes.ensure(it.url, modKey(it));
+      if (it?.isDir && it.url)
+        void folderSizes.ensure(it.url, modKey(it), left.signal);
     }
   },
   { immediate: true }

@@ -3,6 +3,8 @@ import { clearEdits, savesSoFar, withEdits } from "@/utils/preferenceEdits";
 import router from "@/router";
 import type { JwtPayload } from "jwt-decode";
 import { jwtDecode } from "jwt-decode";
+import { useFolderSizes } from "@/composables/useFolderSizes";
+import { clearListings } from "./listingCache";
 import { authMethod, baseURL, noAuth, logoutPage } from "./constants";
 import { StatusError } from "@/api/utils";
 import { setSafeTimeout } from "@/api/utils";
@@ -172,6 +174,8 @@ export function logout(reason?: string) {
   const authStore = useAuthStore();
   authStore.clearUser();
   clearEdits();
+  clearListings();
+  useFolderSizes().clear();
 
   localStorage.setItem("jwt", "");
   if (noAuth) {
