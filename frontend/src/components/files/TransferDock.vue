@@ -10,9 +10,13 @@
       <header class="transfer-dock__head">
         <div
           class="transfer-dock__icon"
-          :class="{ 'is-done': allDone && !anyFailed, 'is-error': anyFailed }"
+          :class="{
+            'is-done': allDone && !anyFailed && !allStopped,
+            'is-error': anyFailed,
+          }"
         >
           <Icon v-if="anyFailed" name="circle-alert" :size="15" />
+          <Icon v-else-if="allStopped" name="circle-slash" :size="15" />
           <Icon
             v-else-if="allDone"
             name="check"
@@ -339,6 +343,14 @@ const anyFailed = computed(
   () =>
     activeCount.value === 0 &&
     visibleJobs.value.some((j) => j.status === "failed")
+);
+// Canceled or interrupted, and nothing else to report: no tick for that.
+const allStopped = computed(
+  () =>
+    allDone.value &&
+    visibleJobs.value.every(
+      (j) => j.status === "canceled" || j.status === "interrupted"
+    )
 );
 const headTitle = computed(() => dockSummary(visibleJobs.value).title);
 const headMeta = computed(() => dockSummary(visibleJobs.value).meta);

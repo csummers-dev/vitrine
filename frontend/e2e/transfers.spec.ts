@@ -42,6 +42,10 @@ for (const [what, extra] of [
     await dock.getByRole("button", { name: "Cancel transfer" }).click();
     await expect(dock).toContainText("Transfers stopped");
     await expect(dock).toContainText("Canceled");
+    // No green tick for something that didn't finish.
+    await expect(dock.locator(".transfer-dock__icon")).not.toHaveClass(
+      /is-done/
+    );
     await dock.getByRole("button", { name: "Dismiss" }).click();
     await expect(dock).toHaveCount(0);
   });
