@@ -179,6 +179,11 @@ const GROUPS: Group[] = [
         then: false,
         label: "Previous / next page (PDF, ebook, comic)",
       },
+      {
+        chips: ["←", "→"],
+        then: false,
+        label: "Previous / next picture; skip 5 seconds in a video",
+      },
       { chips: ["Esc"], then: false, label: "Close the preview" },
     ],
   },

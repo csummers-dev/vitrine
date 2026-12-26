@@ -37,6 +37,13 @@
  */
 import { useAuthStore } from "@/stores/auth";
 import * as usersApi from "@/api/users";
+import {
+  clearEdits,
+  dropEdits,
+  markSaved,
+  recordEdit,
+  unsavedEdits,
+} from "@/utils/preferenceEdits";
 
 /**
  * Window during which successive set/remove calls coalesce into one
@@ -137,16 +144,19 @@ export function usePreferences() {
       return;
     }
 
+    const edits = unsavedEdits();
     try {
       // Send only the preferences slice. The which=["preferences"] tells
       // the server's user-update handler to merge just that field.
       await usersApi.update({ id: user.id, preferences: user.preferences }, [
         "preferences",
       ]);
+      markSaved(edits);
       batch.resolvers.forEach((r) => r());
     } catch (err) {
       // Roll back the local bag to the pre-batch snapshot so the UI
       // doesn't keep showing a value the server never accepted.
+      dropEdits(edits);
       if (authStore.user) {
         authStore.user.preferences = batch.rollback;
       }
@@ -159,6 +169,7 @@ export function usePreferences() {
     // Snapshot FIRST so the rollback captures the pre-mutation state.
     ensurePendingWithSnapshot();
     bag[key] = value as unknown;
+    recordEdit(key, value);
     return scheduleSave();
   };
 
@@ -172,6 +183,7 @@ export function usePreferences() {
     }
     ensurePendingWithSnapshot();
     delete bag[key];
+    recordEdit(key, undefined);
     return scheduleSave();
   };
 
@@ -193,4 +205,5 @@ export function usePreferences() {
 export function __resetPreferencesForTests() {
   if (pending?.timer) clearTimeout(pending.timer);
   pending = null;
+  clearEdits();
 }

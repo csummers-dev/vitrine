@@ -169,7 +169,7 @@
            visual above drives this element via refs / events. -->
       <audio
         ref="audioEl"
-        :src="src"
+        :src="mediaSrc.url.value"
         preload="metadata"
         @loadedmetadata="onLoadedMetadata"
         @timeupdate="onTimeUpdate"
@@ -177,6 +177,7 @@
         @pause="isPlaying = false"
         @volumechange="onVolumeChange"
         @ended="onEnded"
+        @error="onAudioError"
       ></audio>
     </div>
   </div>
@@ -184,6 +185,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { mediaKey, useStableMediaUrl } from "@/composables/useStableMediaUrl";
 import { pausePlayer } from "@/composables/usePlayer";
 import Icon from "@/components/Icon.vue";
 import { parseBlob, type IAudioMetadata } from "music-metadata";
@@ -248,6 +250,27 @@ const artworkUrl = ref<string>("");
 let artworkRevocable: string | null = null;
 
 const audioEl = ref<HTMLAudioElement | null>(null);
+
+// Doesn't change when the session token does (that restarted the track).
+const mediaSrc = useStableMediaUrl(() => props.src);
+
+/** An audiobook can play for longer than a token lasts: go on from the same
+ *  place with the current one. */
+const onAudioError = () => {
+  const el = audioEl.value;
+  if (!el) return;
+  const at = el.currentTime;
+  const wasPlaying = isPlaying.value;
+  if (!mediaSrc.refresh()) return;
+  el.addEventListener(
+    "loadedmetadata",
+    () => {
+      if (at > 0) el.currentTime = at;
+      if (wasPlaying) void el.play().catch(() => {});
+    },
+    { once: true }
+  );
+};
 const scrubberEl = ref<HTMLButtonElement | null>(null);
 
 const isPlaying = ref<boolean>(false);
@@ -520,15 +543,15 @@ const applyCoverFallback = () => {
 // `{ immediate: true }` runs the callback during setup, so those
 // functions must already exist in scope by the time it fires.
 watch(
-  () => props.src,
-  (next) => {
+  () => mediaKey(props.src),
+  () => {
     isPlaying.value = false;
     currentTime.value = 0;
     duration.value = 0;
     parsedMeta.value = null;
     revokeArtwork();
     artworkUrl.value = "";
-    if (next) void extractMetadata(next);
+    if (props.src) void extractMetadata(props.src);
   },
   { immediate: true }
 );

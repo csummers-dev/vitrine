@@ -37,7 +37,7 @@
     <div v-else class="video-viewer__frame">
       <VideoPlayer
         ref="player"
-        :key="effectiveSource"
+        :key="mediaKey(effectiveSource)"
         :source="effectiveSource"
         :subtitles="subtitles"
         :options="options"
@@ -93,6 +93,7 @@ import VideoPlayer from "@/components/files/VideoPlayer.vue";
 import Icon from "@/components/Icon.vue";
 import { transcodeEnabled } from "@/utils/constants";
 import { pausePlayer } from "@/composables/usePlayer";
+import { mediaKey, useStableMediaUrl } from "@/composables/useStableMediaUrl";
 import {
   formatTimestamp,
   useVideoProgress,
@@ -181,8 +182,11 @@ const usingTranscode = computed(
     (useTranscode.value || !!props.preferTranscode) && !!props.transcodeSource
 );
 
+// Neither changes when the session token does (that restarted the player).
+const native = useStableMediaUrl(() => props.source);
+const transcoded = useStableMediaUrl(() => props.transcodeSource ?? "");
 const effectiveSource = computed(() =>
-  usingTranscode.value ? props.transcodeSource! : props.source
+  usingTranscode.value ? transcoded.url.value : native.url.value
 );
 
 const emit = defineEmits<{
@@ -190,6 +194,15 @@ const emit = defineEmits<{
 }>();
 
 const player = ref<InstanceType<typeof VideoPlayer> | null>(null);
+
+defineExpose({
+  /** Skip forward or back (←/→, handled in Preview.vue). */
+  seekBy: (seconds: number) => {
+    if (!video || !Number.isFinite(video.duration)) return;
+    const to = video.currentTime + seconds;
+    video.currentTime = Math.min(Math.max(to, 0), video.duration);
+  },
+});
 
 /**
  * The actual <video> element is deep inside VideoPlayer (which is the
@@ -221,6 +234,8 @@ const onLoadedMetadata = (event: Event) => {
 // stream (if available); a second failure (transcode also unplayable, or no
 // transcode) shows the download card.
 const onVideoError = () => {
+  // A film longer than a token lasts: go on with the current one.
+  if ((usingTranscode.value ? transcoded : native).refresh()) return;
   // Native source failed and we haven't escalated yet → swap to transcode.
   // (If we're already on the transcode — via escalation OR preferTranscode —
   // a failure here means even the transcode is unplayable → download card.)
@@ -318,10 +333,13 @@ onMounted(() => {
 
 // Re-attach whenever the player remounts: a new file (props.source) or a
 // swap to the transcoded stream (effectiveSource).
-watch(effectiveSource, () => {
-  resumeChecked = false; // the transcoded stream resumes too
-  requestAnimationFrame(attach);
-});
+watch(
+  () => mediaKey(effectiveSource.value),
+  () => {
+    resumeChecked = false; // the transcoded stream resumes too
+    requestAnimationFrame(attach);
+  }
+);
 
 onBeforeUnmount(() => {
   savePosition();

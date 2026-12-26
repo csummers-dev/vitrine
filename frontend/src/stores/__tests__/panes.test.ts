@@ -149,3 +149,23 @@ describe("panes store — listing state surface", () => {
     ]);
   });
 });
+
+describe("panes store: slow folders", () => {
+  it("ignores an answer that arrives after a later navigation", async () => {
+    const panes = usePanesStore();
+    let slow!: (r: Resource) => void;
+    fetchMock.mockReturnValueOnce(new Promise((r) => (slow = r)));
+    fetchMock.mockResolvedValueOnce(req("/files/Quick/", []));
+
+    const first = panes.navigateB("/files/Slow/");
+    expect(panes.loading).toBe(true);
+    await panes.navigateB("/files/Quick/");
+    expect(panes.secondaryPath).toBe("/files/Quick/");
+    expect(panes.loading).toBe(false);
+
+    slow(req("/files/Slow/", []));
+    await first;
+    expect(panes.secondaryPath).toBe("/files/Quick/");
+    expect(panes.req?.url).toBe("/files/Quick/");
+  });
+});

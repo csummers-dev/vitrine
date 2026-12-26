@@ -118,9 +118,12 @@
                     :style="{ color: 'var(--color-ink-2)' }"
                   />
                   <span class="cmd-palette__row-label">{{ cmd.label }}</span>
-                  <span v-if="cmd.hint" class="cmd-palette__row-hint">{{
-                    cmd.hint
-                  }}</span>
+                  <span
+                    v-if="cmd.hint"
+                    class="cmd-palette__row-hint"
+                    :title="cmd.hint"
+                    >{{ cmd.hint }}</span
+                  >
                 </div>
               </div>
             </div>
@@ -723,8 +726,11 @@ const run = async (cmd: Command) => {
   color: var(--color-accent-ink);
 }
 
+/* The name and the path share the row. When both are long the name keeps at
+   least 60% of it; the path takes what is left and is cut off first. */
 .cmd-palette__row-label {
-  flex: 1;
+  flex: 1 0 auto;
+  max-width: 60%;
   min-width: 0;
   white-space: nowrap;
   overflow: hidden;
@@ -739,7 +745,12 @@ const run = async (cmd: Command) => {
   border-radius: var(--radius-sm);
   background: var(--color-elevated);
   border: 1px solid var(--color-line);
-  flex-shrink: 0;
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: auto;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .cmd-palette__row--selected .cmd-palette__row-hint {

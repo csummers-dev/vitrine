@@ -218,9 +218,10 @@
 
           <!-- Video (P3: VideoViewer = framed card + themed video.js skin) -->
           <VideoViewer
+            ref="videoViewer"
             v-else-if="fileStore.req?.type == 'video'"
             :key="videoKey"
-            :source="previewUrl"
+            :source="livePreviewUrl"
             :subtitles="subtitles"
             :options="videoOptions"
             :default-subtitle="defaultSubtitle"
@@ -300,7 +301,7 @@
               </a>
               <a
                 v-if="!fileStore.req?.isDir"
-                :href="previewUrl"
+                :href="livePreviewUrl"
                 target="_blank"
                 rel="noopener"
                 class="preview-blob__btn preview-blob__btn--ghost"
@@ -665,6 +666,7 @@ import { useTouchDevice } from "@/composables/useTouchDevice";
 import { useAuthStore } from "@/stores/auth";
 import { useFileStore } from "@/stores/file";
 import { useRecents } from "@/composables/useRecents";
+import { mediaKey, useStableMediaUrl } from "@/composables/useStableMediaUrl";
 import { useRootLabel } from "@/composables/useRootLabel";
 import { useEpubProgress } from "@/composables/useEpubProgress";
 import { usePreferences } from "@/composables/usePreferences";
@@ -682,6 +684,7 @@ import { isComic as isComicFile, isExtractable } from "@/utils/archive";
 import { isAudioTaggable } from "@/utils/audio";
 import { fileIcon, fileIconColor } from "@/utils/fileIcon";
 import url from "@/utils/url";
+import { displayOrder } from "@/utils/listingOrder";
 import { throttle } from "lodash-es";
 import { filesize } from "@/utils";
 import dayjs from "dayjs";
@@ -796,6 +799,7 @@ const changeSize = (val: number) => {
 // The TOC + current chapter come from EpubViewer via @toc / @chapter.
 // The info-rail renders the clickable chapter list; clicks call back
 // into the viewer's exposed goTo(href).
+const videoViewer = ref<{ seekBy: (seconds: number) => void } | null>(null);
 const epubViewer = ref<{
   goTo: (href: string) => void;
   nextPage: () => void;
@@ -1164,7 +1168,10 @@ const onImageSaved = (newName: string) => {
   }
 };
 
-const previewUrl = computed(() => {
+/** The open file's URL with the current token. Only for links and for the video
+ *  and audio viewers, which keep it steady themselves; the rest use
+ *  `previewUrl`, so that a renewed token doesn't make them load again. */
+const livePreviewUrl = computed(() => {
   if (!fileStore.req) return "";
   // HEIC / HEIF / AVIF: browsers can't (reliably) show the original, so
   // always use the server's JPEG conversion, even at "full size".
@@ -1181,6 +1188,7 @@ const previewUrl = computed(() => {
   // through getDownloadURL, which appends authParam().
   return api.getDownloadURL(fileStore.req, true);
 });
+const { url: previewUrl } = useStableMediaUrl(() => livePreviewUrl.value);
 
 // WS7 #4: the audio source with a cache-bust keyed on the file's modified time.
 // After a tag save the raw bytes change but the path is identical, so the
@@ -1188,7 +1196,7 @@ const previewUrl = computed(() => {
 // (fileStore.reload → Files.fetchData) bumps `modified`; folding it into the URL
 // forces AudioViewer to re-fetch + re-parse the new ID3/Vorbis tags + cover.
 const audioSrc = computed(() => {
-  const base = previewUrl.value;
+  const base = livePreviewUrl.value;
   if (!base) return "";
   const k = Date.parse(fileStore.req?.modified ?? "") || 0;
   return `${base}${base.includes("?") ? "&" : "?"}k=${k}`;
@@ -1247,9 +1255,17 @@ const canEditTags = computed(
 );
 const openAudioTags = () => layoutStore.showHover("audio-tags");
 
-const subtitles = computed(() => {
-  if (fileStore.req?.subtitles) return api.getSubtitlesURL(fileStore.req);
-  return [];
+const subtitles = computed<string[]>((old) => {
+  const next =
+    (fileStore.req?.subtitles && api.getSubtitlesURL(fileStore.req)) || [];
+  // The same tracks under a renewed token: leave the player's alone.
+  if (
+    old?.length === next.length &&
+    next.every((u, i) => mediaKey(u) === mediaKey(old[i]))
+  ) {
+    return old;
+  }
+  return next;
 });
 
 // ── Subtitle upload (S5-7) ─────────────────────────────────────────
@@ -1383,7 +1399,7 @@ onMounted(async () => {
   window.addEventListener("keydown", key);
   // Capture phase — see navKey's doc comment (beats video.js slider keys).
   window.addEventListener("keydown", navKey, true);
-  listing.value = fileStore.oldReq?.items ?? null;
+  listing.value = inListingOrder(fileStore.oldReq);
   updatePreview();
 
   // Track the app's resolved theme so the EPUB reader follows it while no
@@ -1464,7 +1480,8 @@ const isTextEntry = (el: HTMLElement | null): boolean => {
 };
 
 /**
- * WS10: ←/→ now turn PAGES (not files) for paginated docs, bound in the CAPTURE
+ * ←/→ do what suits the file: turn pages in a document (WS10), go to the next
+ * or previous file from a picture, skip 5 seconds in a video. Bound in the CAPTURE
  * phase so they beat controls that would swallow the arrows. Physical direction:
  * Left = previous page, Right = next page — always, regardless of the document's
  * reading direction (V2 #29 removed the per-PDF RTL toggle; the comic reader is
@@ -1480,8 +1497,28 @@ const navKey = (event: KeyboardEvent) => {
   if (event.defaultPrevented) return;
   if (isTextEntry(event.target as HTMLElement | null)) return;
   if (isComic.value) return; // ComicViewer owns ←/→
+  // Alt+←/→ is Back / Forward.
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
 
   const isRight = event.key === "ArrowRight";
+  if (fileStore.req?.type === "image") {
+    // Zoomed in, the arrows scroll around the picture.
+    if (imageEditorOpen.value || !fitToScreen.value) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (isRight && hasNext.value) next();
+    else if (!isRight && hasPrevious.value) prev();
+    return;
+  }
+  if (fileStore.req?.type === "video") {
+    // The volume slider and the menus use the arrows themselves.
+    const el = event.target as HTMLElement | null;
+    if (el?.closest?.(".vjs-volume-control, .vjs-menu")) return;
+    event.preventDefault();
+    event.stopPropagation();
+    videoViewer.value?.seekBy(isRight ? 5 : -5);
+    return;
+  }
   if (isPdf.value) {
     event.preventDefault();
     event.stopPropagation();
@@ -1518,6 +1555,16 @@ const key = (event: KeyboardEvent) => {
     close();
   }
 };
+
+/** Next and previous follow the order the folder is shown in. */
+const inListingOrder = (folder: Resource | null) =>
+  folder?.items
+    ? displayOrder(
+        folder.items,
+        folder.sorting,
+        prefs.get<SortCriterion | null>("sort.secondary", null)
+      )
+    : null;
 
 const updatePreview = async () => {
   // The old VideoPlayer/audio player ref-poking lived here to flip
@@ -1581,7 +1628,7 @@ const updatePreview = async () => {
     try {
       const path = url.removeLastDir(route.path);
       const res = await api.fetch(path);
-      listing.value = res.items;
+      listing.value = inListingOrder(res);
     } catch (e) {
       $showError(e instanceof Error ? e : String(e));
     }

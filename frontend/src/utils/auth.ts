@@ -1,4 +1,5 @@
 import { useAuthStore } from "@/stores/auth";
+import { clearEdits, savesSoFar, withEdits } from "@/utils/preferenceEdits";
 import router from "@/router";
 import type { JwtPayload } from "jwt-decode";
 import { jwtDecode } from "jwt-decode";
@@ -6,7 +7,8 @@ import { authMethod, baseURL, noAuth, logoutPage } from "./constants";
 import { StatusError } from "@/api/utils";
 import { setSafeTimeout } from "@/api/utils";
 
-export function parseToken(token: string) {
+/** `since` is `savesSoFar()` from before the token was asked for. */
+export function parseToken(token: string, since = savesSoFar()) {
   // falsy or malformed jwt will throw InvalidTokenError
   const data = jwtDecode<JwtPayload & { user: IUser }>(token);
 
@@ -16,7 +18,11 @@ export function parseToken(token: string) {
 
   const authStore = useAuthStore();
   authStore.jwt = token;
-  authStore.setUser(data.user);
+  if (authStore.user && authStore.user.id !== data.user.id) clearEdits();
+  authStore.setUser({
+    ...data.user,
+    preferences: withEdits(data.user.preferences, since),
+  });
 
   // proxy auth with custom logout subject to unknown external timeout
   if (logoutPage !== "/login" && authMethod === "proxy") {
@@ -93,6 +99,7 @@ export async function loginSecondFactor(challenge: string, code: string) {
 }
 
 export async function renew(jwt: string) {
+  const since = savesSoFar();
   const res = await fetch(`${baseURL}/api/renew`, {
     method: "POST",
     headers: {
@@ -103,7 +110,7 @@ export async function renew(jwt: string) {
   const body = await res.text();
 
   if (res.status === 200) {
-    parseToken(body);
+    parseToken(body, since);
   } else {
     throw new StatusError(
       body || `${res.status} ${res.statusText}`,
@@ -118,6 +125,7 @@ export async function renew(jwt: string) {
  * token the server returns so THIS device stays signed in.
  */
 export async function revokeOtherSessions() {
+  const since = savesSoFar();
   const authStore = useAuthStore();
   const res = await fetch(`${baseURL}/api/sessions/revoke-others`, {
     method: "POST",
@@ -129,7 +137,7 @@ export async function revokeOtherSessions() {
   const body = await res.text();
 
   if (res.status === 200) {
-    parseToken(body);
+    parseToken(body, since);
   } else {
     throw new StatusError(
       body || `${res.status} ${res.statusText}`,
@@ -163,6 +171,7 @@ export function logout(reason?: string) {
 
   const authStore = useAuthStore();
   authStore.clearUser();
+  clearEdits();
 
   localStorage.setItem("jwt", "");
   if (noAuth) {

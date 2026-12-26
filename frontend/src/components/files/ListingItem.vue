@@ -262,7 +262,7 @@ import { resolveRowDropMode } from "@/utils/dropZone";
 import { fileIcon, fileIconColor } from "@/utils/fileIcon";
 import { setDragGhost } from "@/utils/dragGhost";
 import { startDragBadge, endDragBadge } from "@/utils/dragCopyMoveBadge";
-import dayjs from "dayjs";
+import { shortWhen } from "@/utils/relativeTime";
 import { files as api } from "@/api";
 import { removePrefix } from "@/api/utils";
 import { useFolderSizes } from "@/composables/useFolderSizes";
@@ -907,27 +907,7 @@ const dirSizeLabel = computed(() => {
   return s === undefined ? "" : filesize(s);
 });
 
-const humanTime = () => {
-  const m = dayjs(props.modified);
-  const now = dayjs();
-
-  // Same calendar day → "Nh ago" (rounded to nearest hour, min 1)
-  if (m.isSame(now, "day")) {
-    const hours = Math.max(
-      1,
-      Math.round((now.valueOf() - m.valueOf()) / 3600000)
-    );
-    return `${hours}h ago`;
-  }
-
-  // Same year → "MMM D"   (e.g. "May 24")
-  if (m.isSame(now, "year")) {
-    return m.format("MMM D");
-  }
-
-  // Older → "MMM D, YYYY" (e.g. "May 24, 2025")
-  return m.format("MMM D, YYYY");
-};
+const humanTime = () => shortWhen(props.modified);
 
 const dragStart = (event: DragEvent) => {
   // Promote + snapshot the drag selection (shared with the lifted touch

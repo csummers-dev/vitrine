@@ -85,6 +85,7 @@ const TYPES: Record<string, string> = {
   ".heic": "image",
   ".mp3": "audio",
   ".mp4": "video",
+  ".webm": "video",
   ".pdf": "pdf",
 };
 
@@ -216,16 +217,40 @@ export class FakeServer {
    *  picture in it, instead of a placeholder pixel for everything. */
   realPreviews = false;
 
+  /** List folders in reverse: the real server's order isn't the one shown. */
+  reverseListings = false;
+
+  /** Storage answers with an old measurement first (until `refresh=1`). */
+  staleUsage = false;
+
   /** Fixed time for tokens (visual tests freeze the page clock too). */
   clock: number | null = null;
 
   /** Fields to override on the signed-in user (e.g. `viewMode`). */
   user: Record<string, unknown> = {};
 
+  /** Set when the user was saved since the last token: like the real server,
+   *  the next API answer then asks the app to renew, and it gets a new token. */
+  private renewDue = false;
+  private tokenSerial = 0;
+
+  /** Tokens no longer accepted on `/raw` (as after their two hours are up). */
+  private readonly expired = new Set<string>();
+
+  /** Expire every token that has been used on `/raw` so far. */
+  expireMediaTokens(): void {
+    for (const c of this.calls)
+      if (c.path.startsWith("/raw/") && c.query.auth)
+        this.expired.add(c.query.auth);
+  }
+
   private token(): string {
+    this.renewDue = false;
+    this.tokenSerial++;
     return makeToken(
       this.preferences,
       {
+        tokenSerial: this.tokenSerial,
         ...this.user,
         twoFactorSetupRequired:
           this.requireAdminTwoFactor && !this.twoFactor.enabled,
@@ -331,6 +356,7 @@ export class FakeServer {
 
   private listing(path: string) {
     const items = this.children(path).map((p) => this.item(p));
+    if (this.reverseListings) items.reverse();
     return {
       ...this.item(path),
       items,
@@ -375,14 +401,22 @@ export class FakeServer {
     for (const [prefix, ms] of Object.entries(this.delays))
       if (api.startsWith(prefix)) await new Promise((r) => setTimeout(r, ms));
 
+    const renew = (): Record<string, string> =>
+      this.renewDue && api !== "/renew" ? { "X-Renew-Token": "true" } : {};
     const json = (body: unknown, status = 200) =>
       route.fulfill({
         status,
+        headers: renew(),
         contentType: "application/json",
         body: JSON.stringify(body),
       });
     const text = (body: string, status = 200) =>
-      route.fulfill({ status, contentType: "text/plain", body });
+      route.fulfill({
+        status,
+        headers: renew(),
+        contentType: "text/plain",
+        body,
+      });
 
     // Two-factor sign-in (4.4). The fake's valid code is always 123456.
     if (api === "/login" && this.twoFactor.enabled)
@@ -534,10 +568,29 @@ export class FakeServer {
       const rp = norm(api.slice("/raw".length));
       const e = this.fs.get(rp);
       if (!e || e.isDir) return text("404 Not Found", 404);
+      if (this.expired.has(query.auth))
+        return route.fulfill({ status: 401, body: "401 Unauthorized" });
+      const bytes = this.binary.get(rp) ?? Buffer.from(e.content ?? "");
+      // Media elements only seek when the server answers ranges.
+      const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers().range ?? "");
+      if (range && bytes.length > 0) {
+        const from = Number(range[1]);
+        const last = bytes.length - 1;
+        const to = range[2] ? Math.min(Number(range[2]), last) : last;
+        return route.fulfill({
+          status: 206,
+          headers: {
+            "Accept-Ranges": "bytes",
+            "Content-Range": `bytes ${from}-${to}/${bytes.length}`,
+          },
+          contentType: "application/octet-stream",
+          body: bytes.subarray(from, to + 1),
+        });
+      }
       return route.fulfill({
         status: 200,
         contentType: "application/octet-stream",
-        body: this.binary.get(rp) ?? e.content ?? "",
+        body: bytes,
       });
     }
     // Photo-map tiles.
@@ -703,7 +756,10 @@ export class FakeServer {
       return json({
         root: node(root, 0),
         largest,
-        computedAt: new Date().toISOString(),
+        computedAt: new Date(
+          Date.now() - (this.staleUsage && !query.refresh ? 3600_000 : 0)
+        ).toISOString(),
+        stale: this.staleUsage && !query.refresh,
         disk: { total: 1e12, used: 2.5e11 },
       });
     }
@@ -788,7 +844,9 @@ export class FakeServer {
           data?: { preferences?: Record<string, unknown> };
         };
         if (body.data?.preferences) this.preferences = body.data.preferences;
-        return text("", 200);
+        const res = text("", 200);
+        this.renewDue = true;
+        return res;
       }
       return json({ ...USER, preferences: this.preferences });
     }

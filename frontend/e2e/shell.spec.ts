@@ -192,3 +192,34 @@ test.describe("command palette", () => {
     expect(new Set(labels).size).toBe(labels.length);
   });
 });
+
+// A rotated tablet: the sidebar is back, so the drawer has to go.
+test("the phone menu closes when the window gets wide", async ({ app }) => {
+  await app.setViewportSize({ width: 500, height: 800 });
+  await app.getByRole("button", { name: "Open navigation menu" }).click();
+  const drawer = app.locator("aside.sd");
+  await expect(drawer).toBeVisible();
+  await app.setViewportSize({ width: 1100, height: 800 });
+  await expect(drawer).toHaveCount(0);
+  await row(app, "Documents").dblclick();
+  await expect(app).toHaveURL(/\/files\/Documents\/$/);
+});
+
+test("search results keep the file name when the path is long", async ({
+  app,
+  fake,
+}) => {
+  const name = "A.Rather.Long.Film.Title.2016.1080p.BluRay.x265.mp4";
+  const dir = "/Movies/A Rather Long Film Title (2016) Collectors Edition";
+  fake.changeOnDisk(`${dir}/${name}`, "x");
+  await app.keyboard.press("ControlOrMeta+k");
+  const palette = app.getByRole("dialog", { name: "Command palette" });
+  await palette.getByRole("combobox").fill("Rather.Long");
+  const hit = palette.getByRole("option", { name: /Rather\.Long/ }).first();
+  await expect(hit).toBeVisible();
+  const label = (await hit.locator(".cmd-palette__row-label").boundingBox())!;
+  const line = (await hit.boundingBox())!;
+  const hint = (await hit.locator(".cmd-palette__row-hint").boundingBox())!;
+  expect(label.width).toBeGreaterThan(line.width * 0.4);
+  expect(hint.x + hint.width).toBeLessThanOrEqual(line.x + line.width);
+});

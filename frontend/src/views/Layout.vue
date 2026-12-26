@@ -90,6 +90,7 @@ const PhotoMap = defineAsyncComponent(
 import Drawer from "@/components/Drawer.vue";
 import UpgradeBanner from "@/components/UpgradeBanner.vue";
 import { useMobileNav } from "@/composables/useMobileNav";
+import { useWindowWidth } from "@/composables/useWindowWidth";
 import { enableExec, mapEnabled } from "@/utils/constants";
 import {
   computed,
@@ -122,6 +123,14 @@ const publicPage = computed(
 // Auto-close the mobile drawer when the user clicks a nav item inside it
 // (sidebar links push routes; the route watcher below also closes, but
 // catching the click first is snappier visually).
+// The drawer stands in for the sidebar below 768px. When the window gets wider
+// (a rotated tablet) the sidebar is back, and an open drawer would be left
+// lying over the page.
+const windowWidth = useWindowWidth();
+watch(windowWidth, (w) => {
+  if (w >= 768) mobileNav.close();
+});
+
 const onDrawerNavClick = (event: MouseEvent) => {
   const target = event.target as HTMLElement | null;
   if (

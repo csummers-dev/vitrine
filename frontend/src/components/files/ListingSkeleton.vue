@@ -11,8 +11,10 @@
         :style="{ animationDelay: `${i * 35}ms` }"
       >
         <Skeleton :width="14" :height="14" radius="3" />
-        <Skeleton :width="28" :height="28" radius="6" />
-        <Skeleton :width="randomName(i)" :height="12" />
+        <div class="listing-skeleton__name">
+          <Skeleton :width="28" :height="28" radius="6" />
+          <Skeleton :width="randomName(i)" :height="12" />
+        </div>
         <Skeleton :width="60" :height="11" />
         <Skeleton :width="44" :height="11" />
       </div>
@@ -86,6 +88,15 @@ const randomShort = (i: number) => SHORT_WIDTHS[i % SHORT_WIDTHS.length];
   animation: row-fade-in 240ms cubic-bezier(0.4, 0, 0.2, 1) backwards;
 }
 
+/* Icon and name share the one flexible column, like in a real row. */
+.listing-skeleton__name {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  overflow: hidden;
+}
+
 @keyframes row-fade-in {
   from {
     opacity: 0;
@@ -101,7 +112,7 @@ const randomShort = (i: number) => SHORT_WIDTHS[i % SHORT_WIDTHS.length];
   .listing-skeleton__row {
     grid-template-columns: 28px minmax(0, 1fr) 110px 32px;
   }
-  .listing-skeleton__row > :nth-child(5) {
+  .listing-skeleton__row > :nth-child(4) {
     display: none;
   }
 }
@@ -111,7 +122,7 @@ const randomShort = (i: number) => SHORT_WIDTHS[i % SHORT_WIDTHS.length];
     grid-template-columns: 28px minmax(0, 1fr) 32px;
     gap: 8px;
   }
-  .listing-skeleton__row > :nth-child(4) {
+  .listing-skeleton__row > :nth-child(3) {
     display: none;
   }
 }

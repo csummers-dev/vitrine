@@ -71,6 +71,34 @@ All notable changes to **vitrine**.
     Windows high-contrast mode keeps focus and selection visible.
   - **Admins** see a notice after the upgrade, naming the database backup
     it made, until they dismiss it.
+- **A failed or cancelled transfer never deletes what was already there.**
+  Copying or moving a folder onto an existing one with "Overwrite" and then
+  cancelling it, or having it fail, removed the whole destination folder,
+  including files that had been in it before. The same happened when you
+  pressed Retry. Now only what the transfer itself added is taken back, and
+  a file being replaced is kept until its replacement is complete. This
+  bug is in 2.4 to 3.1.5 as well.
+- **Transfers** carry on with the remaining items when one fails, and the
+  panel says that something failed instead of "Transfers complete". Moving a
+  folder to another drive no longer fails over a leftover link or a socket
+  in it (`mysql.sock`): links are recreated, sockets and pipes skipped.
+  Verified transfers can merge into an existing folder.
+- **Videos and audio keep playing.** Opening a file renews your session in
+  the background, which restarted the player: a track jumped back to the
+  start, a video could take the whole app down with it. Playback also
+  survives the two-hour session renewal in long films and audiobooks.
+- **Preferences stay changed.** A colour, a favourite or another preference
+  changed just as your session was renewed could jump back and be saved with
+  its old value.
+- **Search needs every word.** `1080p x264` finds names with both words, in
+  any order, instead of names with either. Quotes still search for the exact
+  text. Results show the file name even when its path is long.
+- **Next and previous** follow the order the folder is shown in. ← and →
+  move between pictures, and skip 5 seconds in a video.
+- **Storage** reads several folders at once, and shows the last measurement
+  while it takes a new one instead of an empty page.
+- Playlists (`.m3u`, `.m3u8`, `.pls`) open as text and stay out of play
+  queues. Files changed within the hour say "5m ago", not "1h ago".
 - **Large archives extract.** Extracting failed for archives holding
   single files over 5 GB, such as disk images, with "one of the files has
   too high a decompression size", and the page only said to check the

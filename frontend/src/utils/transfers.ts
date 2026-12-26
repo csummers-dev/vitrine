@@ -329,3 +329,31 @@ export function transferTouchesFolder(
   if (job.kind === "move" && lands(job.fromPaths)) return true;
   return false;
 }
+
+/** Heading and tally for the transfer dock. A failure is never "complete". */
+export function dockSummary(jobs: Pick<TransferJob, "status">[]): {
+  title: string;
+  meta: string;
+} {
+  const count = (...s: TransferJob["status"][]) =>
+    jobs.filter((j) => s.includes(j.status)).length;
+  const active = count("queued", "running");
+  const done = count("completed");
+  const failed = count("failed");
+  const stopped = count("canceled", "interrupted");
+  const meta = [
+    [active, "in progress"],
+    [done, "done"],
+    [failed, "failed"],
+    [stopped, "stopped"],
+  ]
+    .filter(([n]) => (n as number) > 0)
+    .map(([n, label]) => `${n} ${label}`)
+    .join(" · ");
+  let title = "Transfers complete";
+  if (active > 0) title = "Transferring…";
+  else if (failed > 0)
+    title = failed === 1 ? "Transfer failed" : "Transfers failed";
+  else if (stopped > 0) title = "Transfers stopped";
+  return { title, meta };
+}

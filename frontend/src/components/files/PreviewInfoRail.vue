@@ -241,7 +241,8 @@ const menuItems = computed<MenuItem[]>(() => {
   font-weight: 600;
   color: var(--color-ink-3);
 }
-.pi-props {
+.pi-props,
+.pi-section :deep(.preview-info__dl) {
   margin: 0;
   display: flex;
   flex-direction: column;
@@ -249,18 +250,18 @@ const menuItems = computed<MenuItem[]>(() => {
   font-size: var(--type-small);
 }
 .pi-props > div,
-.pi-props :deep(.preview-info__row) {
+.pi-section :deep(.preview-info__row) {
   display: flex;
   justify-content: space-between;
   gap: var(--space-3);
 }
 .pi-props dt,
-.pi-props :deep(dt) {
+.pi-section :deep(.preview-info__dl dt) {
   color: var(--color-ink-3);
   flex-shrink: 0;
 }
 .pi-props dd,
-.pi-props :deep(dd) {
+.pi-section :deep(.preview-info__dl dd) {
   margin: 0;
   min-width: 0;
   color: var(--color-ink-1);

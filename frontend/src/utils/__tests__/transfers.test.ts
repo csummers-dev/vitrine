@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  dockSummary,
   isPathInMove,
   isTransferRowVisible,
   shouldAutoSelectTransfer,
@@ -430,5 +431,32 @@ describe("buildUndoMoveItems", () => {
       []
     );
     expect(buildUndoMoveItems({})).toEqual([]);
+  });
+});
+
+describe("dockSummary", () => {
+  const of = (...s: TransferJob["status"][]) =>
+    dockSummary(s.map((status) => ({ status })));
+  it("never calls a failure complete", () => {
+    expect(of("failed")).toEqual({
+      title: "Transfer failed",
+      meta: "1 failed",
+    });
+    expect(of("completed", "completed", "failed")).toEqual({
+      title: "Transfer failed",
+      meta: "2 done · 1 failed",
+    });
+    expect(of("failed", "failed").title).toBe("Transfers failed");
+  });
+  it("covers the other endings", () => {
+    expect(of("completed")).toEqual({
+      title: "Transfers complete",
+      meta: "1 done",
+    });
+    expect(of("running", "failed")).toEqual({
+      title: "Transferring…",
+      meta: "1 in progress · 1 failed",
+    });
+    expect(of("canceled").title).toBe("Transfers stopped");
   });
 });

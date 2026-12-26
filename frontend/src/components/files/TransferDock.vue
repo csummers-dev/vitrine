@@ -8,8 +8,17 @@
       aria-label="File transfers"
     >
       <header class="transfer-dock__head">
-        <div class="transfer-dock__icon" :class="{ 'is-done': allDone }">
-          <Icon v-if="allDone" name="check" :size="15" :stroke-width="2.5" />
+        <div
+          class="transfer-dock__icon"
+          :class="{ 'is-done': allDone && !anyFailed, 'is-error': anyFailed }"
+        >
+          <Icon v-if="anyFailed" name="circle-alert" :size="15" />
+          <Icon
+            v-else-if="allDone"
+            name="check"
+            :size="15"
+            :stroke-width="2.5"
+          />
           <Icon v-else name="arrow-right" :size="15" :stroke-width="2" />
         </div>
         <div class="transfer-dock__summary">
@@ -144,6 +153,7 @@ import {
   formatRate,
   formatEta,
   type RateSample,
+  dockSummary,
 } from "@/utils/transfers";
 import { useFileStore } from "@/stores/file";
 import { usePanesStore } from "@/stores/panes";
@@ -325,17 +335,13 @@ const allDone = computed(
   () => visibleJobs.value.length > 0 && activeCount.value === 0
 );
 
-const headTitle = computed(() =>
-  activeCount.value > 0 ? "Transferring…" : "Transfers complete"
+const anyFailed = computed(
+  () =>
+    activeCount.value === 0 &&
+    visibleJobs.value.some((j) => j.status === "failed")
 );
-const headMeta = computed(() => {
-  const active = activeCount.value;
-  const done = jobs.value.length - active;
-  const parts: string[] = [];
-  if (active > 0) parts.push(`${active} in progress`);
-  if (done > 0) parts.push(`${done} done`);
-  return parts.join(" · ");
-});
+const headTitle = computed(() => dockSummary(visibleJobs.value).title);
+const headMeta = computed(() => dockSummary(visibleJobs.value).meta);
 
 const percent = (j: TransferJob): number =>
   j.status === "completed" ? 100 : transferPercent(j);
@@ -603,6 +609,10 @@ html.dark .transfer-dock {
   transition:
     background-color 0.3s ease,
     color 0.3s ease;
+}
+.transfer-dock__icon.is-error {
+  background: var(--status-danger-soft);
+  color: var(--status-danger);
 }
 .transfer-dock__icon.is-done {
   background: var(--status-success-soft);

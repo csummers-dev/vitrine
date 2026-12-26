@@ -126,6 +126,14 @@
       @drop="onBodyDrop"
       @contextmenu="onPaneContextMenu"
     >
+      <!-- Opening another folder keeps the current one on screen, so say that
+           something is happening. -->
+      <div
+        v-if="panes.loading && panes.req"
+        class="compare-loading"
+        role="progressbar"
+        aria-label="Opening folder"
+      ></div>
       <ListingSkeleton
         v-if="panes.loading && !panes.req"
         mode="list"
@@ -1563,7 +1571,47 @@ onBeforeUnmount(() => {
   color: var(--status-danger);
 }
 
+/* Only shows when a folder takes a moment, so quick ones don't flicker. */
+.compare-loading {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  z-index: 2;
+  overflow: hidden;
+  opacity: 0;
+  animation: compare-loading-in 0.2s 0.25s forwards;
+}
+.compare-loading::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 35%;
+  background: var(--color-accent);
+  animation: compare-loading-slide 1.1s ease-in-out infinite;
+}
+@keyframes compare-loading-in {
+  to {
+    opacity: 1;
+  }
+}
+@keyframes compare-loading-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .compare-loading::after {
+    width: 100%;
+    animation: none;
+  }
+}
 .compare-body {
+  position: relative;
   flex: 1 1 auto;
   min-height: 0;
   display: flex;

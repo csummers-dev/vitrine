@@ -1,24 +1,29 @@
 <template>
-  <video ref="videoPlayer" class="video-max video-js" controls preload="auto">
-    <source />
-    <track
-      kind="subtitles"
-      v-for="(sub, index) in subtitles"
-      :key="index"
-      :src="sub"
-      :label="subLabel(sub)"
-      :default="defaultSubtitle ? sub === defaultSubtitle : index === 0"
-    />
-    <p class="vjs-no-js">
-      Sorry, your browser doesn't support embedded videos, but don't worry, you
-      can <a :href="source">download it</a>
-      and watch it with your favorite video player!
-    </p>
-  </video>
+  <!-- video.js moves the <video> into a <div> of its own. That has to happen
+       inside an element Vue doesn't look at: with the <video> as the root, Vue
+       couldn't find its place again when the player was replaced, and crashed. -->
+  <div class="video-player">
+    <video ref="videoPlayer" class="video-max video-js" controls preload="auto">
+      <source />
+      <track
+        kind="subtitles"
+        v-for="(sub, index) in subtitles"
+        :key="index"
+        :src="sub"
+        :label="subLabel(sub)"
+        :default="defaultSubtitle ? sub === defaultSubtitle : index === 0"
+      />
+      <p class="vjs-no-js">
+        Sorry, your browser doesn't support embedded videos, but don't worry,
+        you can <a :href="source">download it</a>
+        and watch it with your favorite video player!
+      </p>
+    </video>
+  </div>
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onBeforeUnmount, nextTick } from "vue";
+import { ref, onMounted, onBeforeUnmount, watch } from "vue";
 import videojs from "video.js";
 import type Player from "video.js/dist/types/player";
 import "videojs-mobile-ui";
@@ -47,11 +52,28 @@ const props = withDefaults(
 const source = ref(props.source);
 const sourceType = ref("");
 
-nextTick(() => {
+onMounted(() => {
   initVideoPlayer();
 });
 
-onMounted(() => {});
+// The same file under a new URL (its token expired, see useStableMediaUrl):
+// carry on from the same place, without leaving full screen. Another file gets
+// a new player (the `key` in VideoViewer).
+watch(
+  () => props.source,
+  (next) => {
+    source.value = next;
+    const p = player.value;
+    if (!p) return;
+    const at = p.currentTime() ?? 0;
+    const paused = p.paused();
+    p.src({ src: next, type: getSourceType(next) });
+    p.one("loadedmetadata", () => {
+      if (at > 0) p.currentTime(at);
+      if (!paused) void p.play()?.catch(() => {});
+    });
+  }
+);
 
 onBeforeUnmount(() => {
   if (player.value) {
@@ -96,9 +118,8 @@ const getOptions = (...srcOpt: (Record<string, unknown> | undefined)[]) => {
         volumeStep: 0.1,
         seekStep: 10,
         enableModifiersForNumbers: false,
-        // Free ←/→ for app-level neighbor-file navigation (Preview.vue):
-        // returning false from these detectors disables video.js's
-        // arrow-key seeking. Space (play/pause), M (mute), F (fullscreen),
+        // ←/→ are handled in Preview.vue, so they work wherever the focus
+        // is; returning false here stops the plugin from seeking as well. Space (play/pause), M (mute), F (fullscreen),
         // and ↑/↓ (volume) all keep working.
         rewindKey: () => false,
         forwardKey: () => false,
@@ -148,6 +169,10 @@ const subLabel = (subUrl: string) => {
 };
 </script>
 <style scoped>
+.video-player {
+  width: 100%;
+  height: 100%;
+}
 .video-max {
   width: 100%;
   height: 100%;
