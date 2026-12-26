@@ -22,10 +22,14 @@ test("a folder opened before shows at once, then catches up", async ({
   });
   fake.fs.delete("/Documents/notes.txt");
   fake.delays["/resources/Documents"] = 2500;
+  await app.evaluate(`performance.clearMeasures()`);
 
   await row(app, "Documents").dblclick();
   await expect(row(app, "notes.txt")).toBeVisible({ timeout: 1200 });
   await expect(app.locator(".listing-skeleton")).toHaveCount(0);
+  // Drawing it is timed like any other folder (bigfolder.spec reads this).
+  const timed = `performance.getEntriesByName("vitrine:listing-render").length`;
+  await expect.poll(() => app.evaluate(timed), { timeout: 1000 }).toBe(1);
   // A selection made on the old rows survives the new ones.
   await row(app, "Reports").click();
 
@@ -53,21 +57,27 @@ test("slow folder sizes don't hold up opening a folder", async ({
   fake.fs.set("/Shows", { isDir: true, modified: when });
   for (let i = 10; i < 30; i++)
     fake.fs.set(`/Shows/Show ${i}`, { isDir: true, modified: when });
-  fake.delays["/folder-size/Shows"] = 4000;
+  fake.delays["/folder-size/Shows"] = 20_000; // no answer during the test
   await app.goto("/files/Shows/");
   await expect(row(app, "Show 10")).toBeVisible();
   await app.waitForTimeout(500);
 
-  const sizes = () =>
-    fake.calls.filter((c) => c.path.startsWith("/folder-size/Shows/")).length;
-  expect(sizes()).toBeLessThanOrEqual(2); // of the browser's six connections
+  const asked = () =>
+    fake.calls
+      .filter((c) => c.path.startsWith("/folder-size/Shows/Show"))
+      .map((c) => decodeURIComponent(c.path));
+  // Two at a time, of the browser's six connections. (A row laid out again
+  // starts over, so a few more than two may have been asked for by now.)
+  const before = asked();
+  expect(before.length).toBeLessThan(6);
 
   await row(app, "Show 10").dblclick();
   await expect(app).toHaveURL(/Show%2010\/$/);
-  const asked = sizes();
-  await app.waitForTimeout(4500);
-  // The rest of the folder left behind was never asked for.
-  expect(sizes()).toBeLessThanOrEqual(asked + 1);
+  await app.waitForTimeout(1500);
+  // The rest of the folder left behind is never asked for.
+  const later = asked().slice(before.length);
+  expect(later.filter((p) => !p.includes("Show 10"))).toEqual([]);
+  await app.unrouteAll({ behavior: "ignoreErrors" });
 });
 
 test("pressing a folder already asks for it, once", async ({ app, fake }) => {

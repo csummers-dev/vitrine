@@ -299,6 +299,20 @@ const selectedPaths = (): string[] =>
 
 /** The view shows this folder or file, and is ready to use. */
 const showListing = (res: Resource, priorSelection: string[]) => {
+  // 7.2: time from the data arriving to the rows painted, as a
+  // performance measure ("vitrine:listing-render") the e2e budget reads.
+  performance.mark("vitrine:listing-data");
+  void nextTick(() =>
+    requestAnimationFrame(() =>
+      setTimeout(() => {
+        try {
+          performance.measure("vitrine:listing-render", "vitrine:listing-data");
+        } catch {
+          /* the mark was cleared by a newer fetch */
+        }
+      }, 0)
+    )
+  );
   fileStore.updateRequest(res);
   // Title format: "<folder | root label | My files> - vitrine".
   // At the storage root the listing has no folder name, so fall back to the
@@ -385,24 +399,7 @@ const fetchData = async (opts: { silent?: boolean } = {}) => {
       fileStore.selected = [];
       fileStore.multiple = false;
     }
-    // 7.2: time from the data arriving to the rows painted, as a
-    // performance measure ("vitrine:listing-render") the e2e budget reads.
-    performance.mark("vitrine:listing-data");
     showListing(res, priorSelection);
-    void nextTick(() =>
-      requestAnimationFrame(() =>
-        setTimeout(() => {
-          try {
-            performance.measure(
-              "vitrine:listing-render",
-              "vitrine:listing-data"
-            );
-          } catch {
-            /* the mark was cleared by a newer fetch */
-          }
-        }, 0)
-      )
-    );
   } catch (err) {
     // Superseded by a newer fetchData: that call now owns `loading` / `req` /
     // `error`, so this stale (usually aborted) call must stay out of its way —
