@@ -1164,7 +1164,7 @@ const livePreviewUrl = computed(() => {
   // always use the server's JPEG conversion, even at "full size".
   if (
     fileStore.req.type === "image" &&
-    (!fullSize.value || /\.(heic|heif|avif)$/i.test(fileStore.req.name))
+    (!fullSize.value || /\.(heic|heif|avif|tiff?)$/i.test(fileStore.req.name))
   ) {
     return api.getPreviewURL(fileStore.req, "big");
   }

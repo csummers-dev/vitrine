@@ -223,3 +223,20 @@ test.describe("live updates", () => {
     expect(after).toBe(before);
   });
 });
+
+test("the parked selection bar can't be reached or scrolled to", async ({
+  app,
+}) => {
+  const bar = app.locator("#multiple-selection");
+  await expect(bar).toBeHidden();
+  await app.evaluate(`document.querySelector("#multiple-selection").scrollIntoView();
+    document.querySelector(".fb-primary").scrollTop = 200;`);
+  expect(
+    await app.evaluate(`document.querySelector(".fb-primary").scrollTop`)
+  ).toBe(0);
+
+  await row(app, "Documents").click();
+  await row(app, "Music").click({ modifiers: ["ControlOrMeta"] });
+  await expect(bar).toBeInViewport({ ratio: 1 });
+  await expect(bar).toContainText("2 selected");
+});

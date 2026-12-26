@@ -173,8 +173,11 @@ func (s *Service) Resize(ctx context.Context, in io.Reader, width, height int, o
 	}
 
 	if config.quality == QualityLow && format == FormatJpeg {
-		thm, newWrappedReader, errThm := getEmbeddedThumbnail(wrappedReader)
+		thm, orientation, newWrappedReader, errThm := getEmbeddedThumbnail(wrappedReader)
 		wrappedReader = newWrappedReader
+		if errThm == nil {
+			thm, errThm = turnThumbnail(thm, orientation)
+		}
 		if errThm == nil {
 			_, err = out.Write(thm)
 			if err == nil {
@@ -225,7 +228,10 @@ func (s *Service) detectFormat(in io.Reader) (Format, io.Reader, error) {
 	return format, io.MultiReader(buf, in), nil
 }
 
-func getEmbeddedThumbnail(in io.Reader) ([]byte, io.Reader, error) {
+// getEmbeddedThumbnail returns the small JPEG a camera puts in its pictures, the
+// orientation the picture (and so the thumbnail) should be shown in, and a
+// reader that gives the whole picture again.
+func getEmbeddedThumbnail(in io.Reader) ([]byte, int, io.Reader, error) {
 	buf := &bytes.Buffer{}
 	r := io.TeeReader(in, buf)
 	wrappedReader := io.MultiReader(buf, in)
@@ -234,9 +240,9 @@ func getEmbeddedThumbnail(in io.Reader) ([]byte, io.Reader, error) {
 	offsets := []int{12, 30}
 	head := make([]byte, 0xffff)
 
-	_, err := r.Read(head)
+	n, err := r.Read(head)
 	if err != nil {
-		return nil, wrappedReader, err
+		return nil, 0, wrappedReader, err
 	}
 
 	for _, offset = range offsets {
@@ -246,24 +252,24 @@ func getEmbeddedThumbnail(in io.Reader) ([]byte, io.Reader, error) {
 	}
 
 	if err != nil {
-		return nil, wrappedReader, err
+		return nil, 0, wrappedReader, err
 	}
 
 	im, err := exifcommon.NewIfdMappingWithStandard()
 	if err != nil {
-		return nil, wrappedReader, err
+		return nil, 0, wrappedReader, err
 	}
 
 	_, index, err := exif.Collect(im, exif.NewTagIndex(), head[offset:])
 	if err != nil {
-		return nil, wrappedReader, err
+		return nil, 0, wrappedReader, err
 	}
 
 	ifd := index.RootIfd.NextIfd()
 	if ifd == nil {
-		return nil, wrappedReader, exif.ErrNoThumbnail
+		return nil, 0, wrappedReader, exif.ErrNoThumbnail
 	}
 
 	thm, err := ifd.Thumbnail()
-	return thm, wrappedReader, err
+	return thm, jpegOrientation(head[:n]), wrappedReader, err
 }

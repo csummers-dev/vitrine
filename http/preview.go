@@ -126,7 +126,7 @@ func handleImagePreview(
 	previewSize PreviewSize,
 	enableThumbnails, resizePreview bool,
 ) (int, error) {
-	if (previewSize == PreviewSizeBig && !resizePreview) ||
+	if (previewSize == PreviewSizeBig && !resizePreview && !isTIFF(file.Extension)) ||
 		(previewSize == PreviewSizeThumb && !enableThumbnails) {
 		return rawFileHandler(w, r, file)
 	}
@@ -157,9 +157,17 @@ func handleImagePreview(
 	}
 
 	setPreviewCache(w, r, file)
+	if previewSize == PreviewSizeThumb || isTIFF(file.Extension) {
+		w.Header().Set("Content-Type", "image/jpeg") // whatever the file's name says
+	}
 	http.ServeContent(w, r, file.Name, file.ModTime, bytes.NewReader(resizedImage))
 
 	return 0, nil
+}
+
+// isTIFF: most browsers can't show a TIFF, so its preview is a JPEG.
+func isTIFF(ext string) bool {
+	return strings.EqualFold(ext, ".tif") || strings.EqualFold(ext, ".tiff")
 }
 
 // setPreviewCache lets the browser keep a preview without asking again when
@@ -193,6 +201,9 @@ func createPreview(imgSvc ImgService, fileCache FileCache,
 		width = 1080
 		height = 1080
 		options = append(options, img.WithMode(img.ResizeModeFit), img.WithQuality(img.QualityMedium))
+		if isTIFF(file.Extension) {
+			options = append(options, img.WithFormat(img.FormatJpeg))
+		}
 	case PreviewSizeThumb:
 		width = 256
 		height = 256
@@ -217,7 +228,15 @@ func createPreview(imgSvc ImgService, fileCache FileCache,
 }
 
 func previewCacheKey(f *files.FileInfo, previewSize PreviewSize) string {
-	return fmt.Sprintf("%x%x%x", f.RealPath(), f.ModTime.Unix(), previewSize)
+	key := fmt.Sprintf("%x%x%x", f.RealPath(), f.ModTime.Unix(), previewSize)
+	// Kept from before 4.0.1, these would still be wrong: TIFFs as TIFF, and
+	// photos' small pictures lying on their side.
+	ext := strings.ToLower(f.Extension)
+	if (previewSize == PreviewSizeBig && isTIFF(ext)) ||
+		(previewSize == PreviewSizeThumb && (ext == ".jpg" || ext == ".jpeg")) {
+		key += "_v2"
+	}
+	return key
 }
 
 // isComicPreviewExt reports whether a file extension is a comic archive whose

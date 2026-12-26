@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/spf13/afero"
+
 	"github.com/csummers-dev/vitrine/v4/files"
 )
 
@@ -112,6 +114,27 @@ func TestPreviewCache(t *testing.T) {
 		setPreviewCache(w, httptest.NewRequest(http.MethodGet, "/x"+query, http.NoBody), file)
 		if got := w.Header().Get("Cache-Control"); got != want {
 			t.Errorf("%q: %q, want %q", query, got, want)
+		}
+	}
+}
+
+// Previews kept by 4.0.0 that were wrong aren't used again; the rest are.
+func TestPreviewCacheKeyLeavesWrongOnesBehind(t *testing.T) {
+	for _, c := range []struct {
+		ext  string
+		size PreviewSize
+		redo bool
+	}{
+		{".tiff", PreviewSizeBig, true},
+		{".TIF", PreviewSizeBig, true},
+		{".tiff", PreviewSizeThumb, false},
+		{".JPG", PreviewSizeThumb, true},
+		{".jpg", PreviewSizeBig, false},
+		{".png", PreviewSizeThumb, false},
+	} {
+		f := &files.FileInfo{Fs: afero.NewMemMapFs(), Path: "/p" + c.ext, Extension: c.ext}
+		if got := strings.HasSuffix(previewCacheKey(f, c.size), "_v2"); got != c.redo {
+			t.Errorf("%s %v: made again: %v", c.ext, c.size, got)
 		}
 	}
 }

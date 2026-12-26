@@ -1391,12 +1391,18 @@ html.dark :is(#listing, .fb-listing).mosaic .item[data-dir="true"] .item__icon {
   box-shadow:
     var(--shadow-2),
     0 0 0 1px var(--media-line);
-  transition: bottom 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  /* Parked out of sight, so its buttons mustn't take the keyboard focus. */
+  visibility: hidden;
+  transition:
+    bottom 0.25s cubic-bezier(0.4, 0, 0.2, 1),
+    visibility 0s 0.25s;
   color: white;
 }
 
 #multiple-selection.active {
   bottom: 1em;
+  visibility: visible;
+  transition-delay: 0s;
 }
 
 #multiple-selection .multiple-selection__count {
@@ -1713,6 +1719,9 @@ html.dark :is(#listing, .fb-listing).mosaic .item[data-dir="true"] .item__icon {
   border: 1px solid var(--color-line);
   border-radius: var(--radius-xl);
   overflow: hidden;
+  /* `hidden` can still be scrolled by focus or by code, which pushed the
+     toolbar off the top; `clip` can't. */
+  overflow: clip;
   box-shadow: var(--shadow-1);
 }
 .fb-columns > .info-pane--docked {
