@@ -434,6 +434,19 @@ describe("buildUndoMoveItems", () => {
   });
 });
 
+describe("isTransferRowVisible for a running job", () => {
+  // Servers up to 4.0.0-rc.2 sent Go's zero time for "not finished yet".
+  it("doesn't take an empty finish time for finished", () => {
+    for (const status of ["running", "queued"] as const) {
+      const j = job({ status, finishedAt: "0001-01-01T00:00:00Z" });
+      expect(isTransferRowVisible(j, 1000, 1050)).toBe(false);
+      expect(isTransferRowVisible(j, 1000, 1000 + TRANSFER_REVEAL_MS)).toBe(
+        true
+      );
+    }
+  });
+});
+
 describe("dockSummary", () => {
   const of = (...s: TransferJob["status"][]) =>
     dockSummary(s.map((status) => ({ status })));

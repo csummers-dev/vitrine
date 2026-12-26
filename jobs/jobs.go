@@ -218,8 +218,10 @@ type JobView struct {
 	CurrentTo   string    `json:"currentTo"`
 	Error       string    `json:"error,omitempty"`
 	CreatedAt   time.Time `json:"createdAt"`
-	StartedAt   time.Time `json:"startedAt,omitempty"`
-	FinishedAt  time.Time `json:"finishedAt,omitempty"`
+	// omitzero, not omitempty: that never leaves out a time, so a running job
+	// was sent as finished in the year 1 and the dock hid it.
+	StartedAt  time.Time `json:"startedAt,omitzero"`
+	FinishedAt time.Time `json:"finishedAt,omitzero"`
 	// Retryable is true when the job can be re-run (failed, canceled, or
 	// interrupted-on-restart) AND at least one item hasn't finished — drives
 	// the dock's Retry button (2.4.0 Stage 3).

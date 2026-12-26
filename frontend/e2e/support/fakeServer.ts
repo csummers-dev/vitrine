@@ -886,6 +886,12 @@ export class FakeServer {
     if (api === "/jobs") return json(this.jobs);
     if (api.startsWith("/jobs/")) {
       const job = this.jobs.find((j) => j.id === api.slice("/jobs/".length));
+      if (job && method === "DELETE") {
+        // Cancels a running one, dismisses a finished one.
+        if (job.status === "running") job.status = "canceled";
+        else this.jobs.splice(this.jobs.indexOf(job), 1);
+        return json({ ok: true });
+      }
       return job ? json(job) : text("404 Not Found", 404);
     }
     if (api.startsWith("/webhooks")) {

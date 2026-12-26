@@ -78,6 +78,9 @@ All notable changes to **vitrine**.
   pressed Retry. Now only what the transfer itself added is taken back, and
   a file being replaced is kept until its replacement is complete. This
   bug is in 2.4 to 3.1.5 as well.
+- **The transfer panel shows while a copy or move runs**, with its progress
+  and a Cancel button. It only appeared once the transfer had ended or
+  failed. This one is in 3.x as well.
 - **Transfers** carry on with the remaining items when one fails, and the
   panel says that something failed instead of "Transfers complete". Moving a
   folder to another drive no longer fails over a leftover link or a socket

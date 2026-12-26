@@ -135,7 +135,8 @@ export function isTransferRowVisible(
   revealMs: number = TRANSFER_REVEAL_MS
 ): boolean {
   if (job.status === "failed" || job.status === "canceled") return true;
-  if (job.finishedAt) {
+  const running = job.status === "running" || job.status === "queued";
+  if (job.finishedAt && !running) {
     const created = Date.parse(job.createdAt);
     const finished = Date.parse(job.finishedAt);
     if (Number.isNaN(created) || Number.isNaN(finished)) return true;
