@@ -4,7 +4,6 @@ import (
 	"compress/gzip"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"html/template"
 	"io"
 	"io/fs"
@@ -181,8 +180,7 @@ func getStaticHandlers(store *storage.Storage, server *settings.Server, assetsFs
 			return http.StatusNotFound, nil
 		}
 
-		const maxAge = 86400 // 1 day
-		w.Header().Set("Cache-Control", fmt.Sprintf("public, max-age=%v", maxAge))
+		w.Header().Set("Cache-Control", staticCacheControl(r.URL.Path))
 
 		if d.settings.Branding.Files != "" {
 			if strings.HasPrefix(r.URL.Path, "img/") {
@@ -208,41 +206,51 @@ func getStaticHandlers(store *storage.Storage, server *settings.Server, assetsFs
 			}
 		}
 
-		if !strings.HasSuffix(r.URL.Path, ".js") {
-			http.FileServer(http.FS(assetsFs)).ServeHTTP(w, r)
-			return 0, nil
-		}
-
-		f, err := assetsFs.Open(r.URL.Path + ".gz")
-		if err != nil {
-			return http.StatusNotFound, err
-		}
-		defer f.Close()
-
-		acceptEncoding := r.Header.Get("Accept-Encoding")
-		if strings.Contains(acceptEncoding, "gzip") {
-			w.Header().Set("Content-Encoding", "gzip")
-			w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
-
-			if _, err := io.Copy(w, f); err != nil {
-				return http.StatusInternalServerError, err
-			}
-		} else {
-			gzReader, err := gzip.NewReader(f)
-			if err != nil {
-				return http.StatusInternalServerError, err
-			}
-			defer gzReader.Close()
-
-			w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
-
-			if _, err := io.Copy(w, gzReader); err != nil {
-				return http.StatusInternalServerError, err
+		if ctype := compressedAssets[path.Ext(r.URL.Path)]; ctype != "" {
+			if f, err := assetsFs.Open(r.URL.Path + ".gz"); err == nil {
+				defer f.Close()
+				return serveGzipped(w, r, f, ctype)
 			}
 		}
-
+		http.FileServer(http.FS(assetsFs)).ServeHTTP(w, r)
 		return 0, nil
 	}, "/static/", store, nil, nil, server)
 
 	return index, static
+}
+
+// compressedAssets are the asset types the build also writes as .gz.
+var compressedAssets = map[string]string{
+	".js":  "application/javascript; charset=utf-8",
+	".mjs": "application/javascript; charset=utf-8",
+	".css": "text/css; charset=utf-8",
+}
+
+// staticCacheControl: the build puts a hash of the contents in the name of
+// everything under assets/, so those never change and needn't be asked for
+// again. Icons and custom.css can.
+func staticCacheControl(name string) string {
+	if strings.HasPrefix(name, "assets/") {
+		return "public, max-age=31536000, immutable"
+	}
+	return "public, max-age=86400"
+}
+
+// serveGzipped sends a compressed asset, unpacked for a client that doesn't
+// take gzip.
+func serveGzipped(w http.ResponseWriter, r *http.Request, f io.Reader, ctype string) (int, error) {
+	w.Header().Set("Content-Type", ctype)
+	w.Header().Add("Vary", "Accept-Encoding")
+	if acceptsGzip(r) {
+		w.Header().Set("Content-Encoding", "gzip")
+	} else {
+		zr, err := gzip.NewReader(f)
+		if err != nil {
+			return http.StatusInternalServerError, err
+		}
+		defer zr.Close()
+		f = zr
+	}
+	_, err := io.Copy(w, f) //nolint:gosec // our own embedded asset
+	return 0, err
 }

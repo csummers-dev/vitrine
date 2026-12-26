@@ -49,7 +49,7 @@ const plugins = [
   VueI18nPlugin({
     include: [path.resolve(__dirname, "./src/i18n/**/*.json")],
   }),
-  compression({ include: /\.js$/, deleteOriginalAssets: false }),
+  compression({ include: /\.(js|mjs|css)$/, deleteOriginalAssets: false }),
 ];
 
 const resolve = {

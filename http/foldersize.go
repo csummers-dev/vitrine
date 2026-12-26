@@ -26,8 +26,11 @@ func folderSizeHandler(cache *foldersize.Cache) handleFunc {
 		if !d.Check(r.URL.Path) {
 			return http.StatusForbidden, nil
 		}
-		size, computedAt, err := cache.Size(d.user.ID, d.user.Fs, r.URL.Path)
+		size, computedAt, err := cache.Size(r.Context(), d.user.ID, d.user.Fs, r.URL.Path)
 		if err != nil {
+			if r.Context().Err() != nil {
+				return 0, nil // the browser left the folder: nobody to answer
+			}
 			if errors.Is(err, foldersize.ErrNotDir) {
 				return http.StatusBadRequest, err
 			}

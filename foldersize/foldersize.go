@@ -16,22 +16,25 @@
 //     primary freshness mechanism; the mtime check is a secondary guard for
 //     out-of-band edits.
 //   - A short TTL backstops anything the events miss (e.g. a change by a
-//     different user who shares the same underlying scope).
-//   - Concurrent computes for one key are de-duplicated with singleflight, so a
-//     burst of requests for a big folder walks it once.
+//     different user who shares the same underlying scope). Past it the known
+//     size is still returned at once, and measured again in the background.
+//   - Requests for one folder share a single walk, which stops once nobody
+//     waits for it any more, and only a few walks run at a time: on a disk they
+//     would otherwise slow down the browsing they're a detail of.
 package foldersize
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 	"path"
 	"path/filepath"
 	"strconv"
+	"sync"
 	"time"
 
 	lru "github.com/hashicorp/golang-lru/v2"
 	"github.com/spf13/afero"
-	"golang.org/x/sync/singleflight"
 
 	"github.com/csummers-dev/vitrine/v4/events"
 	"github.com/csummers-dev/vitrine/v4/trash"
@@ -43,6 +46,7 @@ var ErrNotDir = errors.New("not a directory")
 const (
 	defaultMaxEntries = 4096
 	defaultTTL        = 5 * time.Minute
+	maxWalks          = 2
 )
 
 type entry struct {
@@ -55,10 +59,22 @@ type entry struct {
 // events subscription with Close.
 type Cache struct {
 	lru         *lru.Cache[string, entry]
-	sf          singleflight.Group
 	ttl         time.Duration
 	now         func() time.Time
 	unsubscribe func()
+
+	slots chan struct{} // one per walk that may run
+	mu    sync.Mutex
+	walks map[string]*walk
+}
+
+// walk is a folder being measured, or waiting for its turn.
+type walk struct {
+	waiting int // requests that want the result
+	cancel  context.CancelFunc
+	done    chan struct{}
+	entry   entry
+	err     error
 }
 
 // New builds a cache with default capacity + TTL and wires it to the events bus
@@ -67,7 +83,11 @@ func New() *Cache { return newWith(defaultMaxEntries, defaultTTL, time.Now) }
 
 func newWith(maxEntries int, ttl time.Duration, now func() time.Time) *Cache {
 	l, _ := lru.New[string, entry](maxEntries)
-	c := &Cache{lru: l, ttl: ttl, now: now}
+	c := &Cache{
+		lru: l, ttl: ttl, now: now,
+		slots: make(chan struct{}, maxWalks),
+		walks: map[string]*walk{},
+	}
 	c.unsubscribe = events.Subscribe(c.onEvent)
 	return c
 }
@@ -87,8 +107,10 @@ func cacheKey(userID uint, p string) string {
 
 // Size returns the recursive total byte size of the directory at p in fs,
 // computing + caching it on a miss or a stale entry. computedAt reports when the
-// returned size was actually measured (so the UI can show "as of …").
-func (c *Cache) Size(userID uint, afs afero.Fs, p string) (size int64, computedAt time.Time, err error) {
+// returned size was actually measured (so the UI can show "as of …"). When ctx
+// ends (the browser left the folder) it returns, and so does a walk that nobody
+// else waits for.
+func (c *Cache) Size(ctx context.Context, userID uint, afs afero.Fs, p string) (size int64, computedAt time.Time, err error) {
 	clean := path.Clean("/" + p)
 	info, err := afs.Stat(clean)
 	if err != nil {
@@ -100,35 +122,87 @@ func (c *Cache) Size(userID uint, afs afero.Fs, p string) (size int64, computedA
 	curMtime := info.ModTime()
 	k := cacheKey(userID, clean)
 
-	if e, ok := c.lru.Get(k); ok {
-		if e.mtime.Equal(curMtime) && c.now().Sub(e.at) < c.ttl {
-			return e.size, e.at, nil
+	if e, ok := c.lru.Get(k); ok && e.mtime.Equal(curMtime) {
+		if c.now().Sub(e.at) >= c.ttl {
+			c.join(k, afs, clean, curMtime) // never left, so it runs to the end
 		}
+		return e.size, e.at, nil
 	}
 
-	v, err, _ := c.sf.Do(k, func() (any, error) {
-		total, werr := dirSize(afs, clean)
-		if werr != nil {
-			return nil, werr
-		}
-		e := entry{size: total, mtime: curMtime, at: c.now()}
-		c.lru.Add(k, e)
-		return e, nil
-	})
-	if err != nil {
-		return 0, time.Time{}, err
+	w := c.join(k, afs, clean, curMtime)
+	defer c.leave(k, w)
+	select {
+	case <-w.done:
+		return w.entry.size, w.entry.at, w.err
+	case <-ctx.Done():
+		return 0, time.Time{}, ctx.Err()
 	}
-	e := v.(entry)
-	return e.size, e.at, nil
+}
+
+// join returns the walk measuring a folder, starting it if there is none.
+func (c *Cache) join(k string, afs afero.Fs, p string, mtime time.Time) *walk {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if w, ok := c.walks[k]; ok {
+		w.waiting++
+		return w
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	w := &walk{waiting: 1, cancel: cancel, done: make(chan struct{})}
+	c.walks[k] = w
+	go func() {
+		defer cancel()
+		size, err := c.measure(ctx, afs, p)
+		w.entry, w.err = entry{size: size, mtime: mtime, at: c.now()}, err
+		if err == nil {
+			c.lru.Add(k, w.entry)
+		}
+		c.mu.Lock()
+		c.forget(k, w)
+		c.mu.Unlock()
+		close(w.done)
+	}()
+	return w
+}
+
+// leave stops a walk that its last request no longer waits for.
+func (c *Cache) leave(k string, w *walk) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if w.waiting--; w.waiting == 0 {
+		w.cancel()
+		c.forget(k, w) // the next request starts afresh
+	}
+}
+
+// forget drops a walk; c.mu is held.
+func (c *Cache) forget(k string, w *walk) {
+	if c.walks[k] == w {
+		delete(c.walks, k)
+	}
+}
+
+// measure waits for its turn and walks the folder.
+func (c *Cache) measure(ctx context.Context, afs afero.Fs, p string) (int64, error) {
+	select {
+	case c.slots <- struct{}{}:
+		defer func() { <-c.slots }()
+	case <-ctx.Done():
+		return 0, ctx.Err()
+	}
+	return dirSize(ctx, afs, p)
 }
 
 // dirSize sums the regular-file bytes under root, skipping the hidden per-volume
 // recycle bin (.trash) so a reported size matches what the user can actually
 // see, and best-effort skipping any entry it can't read rather than aborting the
 // whole walk on one permission error.
-func dirSize(afs afero.Fs, root string) (int64, error) {
+func dirSize(ctx context.Context, afs afero.Fs, root string) (int64, error) {
 	var total int64
 	err := afero.Walk(afs, root, func(_ string, info fs.FileInfo, e error) error {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		if e != nil {
 			if info != nil && info.IsDir() {
 				return filepath.SkipDir

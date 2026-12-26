@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/gorilla/mux"
@@ -67,8 +68,8 @@ func previewHandler(imgSvc ImgService, fileCache FileCache, enableThumbnails, re
 			Fs:         d.user.Fs,
 			Path:       target,
 			Modify:     d.user.Perm.Modify,
-			Expand:     true,
-			ReadHeader: d.server.TypeDetectionByHeader,
+			TypeOnly:   true,
+			ReadHeader: true,
 			Checker:    d,
 		})
 		if err != nil {
@@ -155,10 +156,22 @@ func handleImagePreview(
 		}
 	}
 
-	w.Header().Set("Cache-Control", "private")
+	setPreviewCache(w, r, file)
 	http.ServeContent(w, r, file.Name, file.ModTime, bytes.NewReader(resizedImage))
 
 	return 0, nil
+}
+
+// setPreviewCache lets the browser keep a preview without asking again when
+// the URL names the version of the file it shows (?key=, its time in ms): a
+// changed file gets another URL. A folder's cover comes from a file inside it,
+// whose time isn't the folder's, so that one is still checked each time.
+func setPreviewCache(w http.ResponseWriter, r *http.Request, file *files.FileInfo) {
+	if r.URL.Query().Get("key") == strconv.FormatInt(file.ModTime.UnixMilli(), 10) {
+		w.Header().Set("Cache-Control", "private, max-age=2592000, immutable")
+		return
+	}
+	w.Header().Set("Cache-Control", "private")
 }
 
 func createPreview(imgSvc ImgService, fileCache FileCache,

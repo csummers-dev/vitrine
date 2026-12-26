@@ -108,7 +108,7 @@ func handleVideoPreview(
 		}(cacheKey, thumb)
 	}
 
-	w.Header().Set("Cache-Control", "private")
+	setPreviewCache(w, r, file)
 	w.Header().Set("Content-Type", "image/jpeg")
 	http.ServeContent(w, r, "thumb.jpg", file.ModTime, bytes.NewReader(thumb))
 	return 0, nil

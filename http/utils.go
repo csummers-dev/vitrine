@@ -1,18 +1,31 @@
 package fbhttp
 
 import (
+	"compress/gzip"
 	"encoding/json"
 	"errors"
+	"io"
 	"io/fs"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
+	"sync"
 
 	libErrors "github.com/csummers-dev/vitrine/v4/errors"
 	imgErrors "github.com/csummers-dev/vitrine/v4/img"
 )
 
-func renderJSON(w http.ResponseWriter, _ *http.Request, data interface{}) (int, error) {
+// minGzipJSON is the size from which a JSON answer is compressed. A listing
+// shrinks to about a tenth; below this there's nothing to gain.
+const minGzipJSON = 4 << 10
+
+var gzipWriters = sync.Pool{New: func() any {
+	zw, _ := gzip.NewWriterLevel(io.Discard, gzip.BestSpeed)
+	return zw
+}}
+
+func renderJSON(w http.ResponseWriter, r *http.Request, data interface{}) (int, error) {
 	marsh, err := json.Marshal(data)
 
 	if err != nil {
@@ -20,11 +33,43 @@ func renderJSON(w http.ResponseWriter, _ *http.Request, data interface{}) (int, 
 	}
 
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	if len(marsh) >= minGzipJSON {
+		w.Header().Add("Vary", "Accept-Encoding")
+		if acceptsGzip(r) {
+			w.Header().Set("Content-Encoding", "gzip")
+			zw := gzipWriters.Get().(*gzip.Writer)
+			defer gzipWriters.Put(zw)
+			zw.Reset(w)
+			// The status line has gone out by now, so an error (the browser
+			// left) can't change the answer.
+			if _, err := zw.Write(marsh); err == nil {
+				_ = zw.Close()
+			}
+			return 0, nil
+		}
+	}
 	if _, err := w.Write(marsh); err != nil {
 		return http.StatusInternalServerError, err
 	}
 
 	return 0, nil
+}
+
+// acceptsGzip reports whether the client takes gzip ("gzip;q=0" says no).
+func acceptsGzip(r *http.Request) bool {
+	for _, part := range strings.Split(r.Header.Get("Accept-Encoding"), ",") {
+		name, params, _ := strings.Cut(part, ";")
+		if strings.TrimSpace(name) != "gzip" {
+			continue
+		}
+		q, ok := strings.CutPrefix(strings.TrimSpace(params), "q=")
+		if !ok {
+			return true
+		}
+		v, err := strconv.ParseFloat(q, 64)
+		return err != nil || v > 0
+	}
+	return false
 }
 
 func errToStatus(err error) int {
