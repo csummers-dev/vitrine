@@ -7,7 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync/atomic"
+	"sync"
 	"testing"
 	"time"
 )
@@ -83,14 +83,19 @@ func (d fakeDir) Name() string { return d.name }
 func (d fakeDir) IsDir() bool  { return true }
 
 func TestParallelWalkReadsTogetherWithinTheLimit(t *testing.T) {
-	var now, most atomic.Int32
+	var mu sync.Mutex
+	var now, most int
+	count := func(change int) {
+		mu.Lock()
+		defer mu.Unlock()
+		now += change
+		most = max(most, now)
+	}
 	read := func(dir string) ([]fs.FileInfo, error) {
 		if dir != "/" {
-			n := now.Add(1)
-			for m := most.Load(); n > m && !most.CompareAndSwap(m, n); m = most.Load() {
-			}
+			count(1)
 			time.Sleep(5 * time.Millisecond)
-			now.Add(-1)
+			count(-1)
 			return nil, nil
 		}
 		var out []fs.FileInfo
@@ -102,8 +107,8 @@ func TestParallelWalkReadsTogetherWithinTheLimit(t *testing.T) {
 	if err := ParallelWalk(read, 4)("/", func(string, fs.FileInfo, error) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
-	if m := most.Load(); m < 2 || m > 4 {
-		t.Errorf("read %d folders at once, want 2 to 4", m)
+	if most < 2 || most > 4 {
+		t.Errorf("read %d folders at once, want 2 to 4", most)
 	}
 }
 

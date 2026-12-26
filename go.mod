@@ -1,6 +1,6 @@
 module github.com/csummers-dev/vitrine/v4
 
-go 1.26.10
+go 1.26.12
 
 require (
 	github.com/asdine/storm/v3 v3.2.1
