@@ -263,6 +263,15 @@ All notable changes to **vitrine**.
 - **Security: golang.org/x/net 0.64.0** (was 0.60.0), for CVE-2026-78661
   (crafted HTML could exhaust the HTML parser); x/crypto, x/sync, x/text and
   x/sys move up with it.
+- **Security: thumbnails no longer use disintegration/imaging**, which is
+  unmaintained and has an unfixed flaw (CVE-2023-36308): a crafted TIFF could
+  crash the server. A small resizer built on Go's standard library replaces it.
+- **Security: ulikunitz/xz 0.5.18** (was 0.5.15), for GHSA-8p7f-9p54-8m3f,
+  GHSA-rrhf-9jxj-634p and GHSA-gjv9-vwrp-2v82 (small crafted archives could use
+  far too much memory).
+- **Security: JavaScript packages** with known advisories updated, including
+  DOMPurify 3.5.2, vue-i18n 11.4.29 and Vite 8.3.8. `pnpm audit` is clean, build
+  and test tools included.
 - **Go module path is now `github.com/csummers-dev/vitrine/v4`**, matching
   the major version. Only matters if you build from source with custom
   `-ldflags`.
