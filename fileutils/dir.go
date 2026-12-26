@@ -11,12 +11,18 @@ import (
 
 // CopyDir copies a directory from source to dest and all of its
 // sub-directories. It doesn't stop on a per-file error (collects + joins them);
-// it DOES stop promptly on context cancellation. Returns an error if any.
+// it DOES stop promptly on context cancellation. On an error it removes what it
+// had created. Returns an error if any.
 func CopyDir(afs afero.Fs, source, dest string, fileMode, dirMode fs.FileMode) error {
-	return copyDir(context.Background(), afs, source, dest, fileMode, dirMode, nopProgress{})
+	made := &created{}
+	err := copyDir(context.Background(), afs, source, dest, fileMode, dirMode, nopProgress{}, made)
+	if err != nil {
+		made.undo(afs)
+	}
+	return err
 }
 
-func copyDir(ctx context.Context, afs afero.Fs, source, dest string, fileMode, dirMode fs.FileMode, p Progress) error {
+func copyDir(ctx context.Context, afs afero.Fs, source, dest string, fileMode, dirMode fs.FileMode, p Progress, made *created) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -31,8 +37,12 @@ func copyDir(ctx context.Context, afs afero.Fs, source, dest string, fileMode, d
 	// bits. Mask to .Perm() (the low permission bits) so the os.ModeDir / type
 	// bits are never handed to MkdirAll — some filesystems reject a mode that
 	// carries them.
+	_, statErr := lstat(afs, dest)
 	if err = afs.MkdirAll(dest, srcinfo.Mode().Perm()); err != nil {
 		return fmt.Errorf("mkdir %q: %w", dest, err)
+	}
+	if errors.Is(statErr, fs.ErrNotExist) {
+		made.add(dest)
 	}
 
 	dir, err := afs.Open(source)
@@ -58,12 +68,22 @@ func copyDir(ctx context.Context, afs afero.Fs, source, dest string, fileMode, d
 		fsource := source + "/" + obj.Name()
 		fdest := dest + "/" + obj.Name()
 
-		if obj.IsDir() {
+		switch mode := obj.Mode(); {
+		case obj.IsDir():
 			// Create sub-directories, recursively.
-			err = copyDir(ctx, afs, fsource, fdest, fileMode, dirMode, p)
-		} else {
+			err = copyDir(ctx, afs, fsource, fdest, fileMode, dirMode, p, made)
+		case mode&fs.ModeSymlink != 0 && !pointsToFile(afs, fsource):
+			// A link to a folder, or one whose target is gone (a leftover
+			// mysql.sock, say): copy the link itself. A link to a file is
+			// followed below and its content copied.
+			err = copySymlink(afs, fsource, fdest, made)
+		case mode&(fs.ModeSocket|fs.ModeNamedPipe|fs.ModeDevice) != 0:
+			// Sockets, pipes and devices hold no data to copy, and opening a
+			// pipe would block forever. Whatever made them makes them again.
+			continue
+		default:
 			// Perform the file copy.
-			err = copyFile(ctx, afs, fsource, fdest, fileMode, dirMode, p)
+			err = copyFile(ctx, afs, fsource, fdest, fileMode, dirMode, p, made)
 		}
 		if err != nil {
 			// A cancellation aborts the whole tree immediately; an ordinary

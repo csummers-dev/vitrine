@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"syscall"
 
+	"github.com/cespare/xxhash/v2"
 	"github.com/spf13/afero"
 )
 
@@ -38,9 +39,9 @@ func MoveFile(afs afero.Fs, src, dst string, fileMode, dirMode fs.FileMode) erro
 // MoveFileWithProgress is MoveFile with cancellation + progress. A same-volume
 // move stays an instant rename (no progress, not cancelable — it's atomic). A
 // cross-volume move copies (with progress, cancelable) then removes the source
-// ONLY on full success. On any copy error — including cancellation — the
-// partially-written destination is removed and the source is left untouched, so
-// nothing is ever lost.
+// ONLY on full success. On any copy error — including cancellation — whatever
+// the copy had created is removed and the source is left untouched. A
+// destination folder that already existed keeps its contents.
 func MoveFileWithProgress(ctx context.Context, afs afero.Fs, src, dst string, fileMode, dirMode fs.FileMode, p Progress) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -54,11 +55,8 @@ func MoveFileWithProgress(ctx context.Context, afs afero.Fs, src, dst string, fi
 	// backed by the same underlying filesystem, so cross-folder moves on a
 	// multi-volume setup always land here. Fall back to a deep copy + delete.
 	if err := CopyWithProgress(ctx, afs, src, dst, fileMode, dirMode, p); err != nil {
-		// Clean up whatever the copy managed to write. RemoveAll (not Remove)
-		// so a partially-copied DIRECTORY isn't stranded at the destination —
-		// Remove can't delete a non-empty dir. This is also the cancellation
-		// rollback: the source is left untouched so nothing is lost.
-		_ = afs.RemoveAll(dst)
+		// CopyWithProgress took back what it had created. Never RemoveAll(dst)
+		// here: with overwrite, dst can be a folder that was there before.
 		return fmt.Errorf("move %q -> %q: copy fallback failed: %w", src, dst, err)
 	}
 	if err := afs.RemoveAll(src); err != nil {
@@ -82,13 +80,11 @@ func MoveFileVerified(ctx context.Context, afs afero.Fs, src, dst string, fileMo
 	if afs.Rename(src, dst) == nil {
 		return nil
 	}
-	if err := CopyWithProgress(ctx, afs, src, dst, fileMode, dirMode, p); err != nil {
-		_ = afs.RemoveAll(dst)
+	if err := CopyVerified(ctx, afs, src, dst, fileMode, dirMode, p); err != nil {
+		if errors.Is(err, ErrVerifyMismatch) {
+			return err
+		}
 		return fmt.Errorf("move %q -> %q: copy fallback failed: %w", src, dst, err)
-	}
-	if err := Verify(afs, src, dst); err != nil {
-		_ = afs.RemoveAll(dst) // drop the bad copy; keep the source
-		return err
 	}
 	if err := afs.RemoveAll(src); err != nil {
 		return fmt.Errorf("move %q -> %q: copied ok but removing source failed: %w", src, dst, err)
@@ -100,10 +96,21 @@ func MoveFileVerified(ctx context.Context, afs afero.Fs, src, dst string, fileMo
 // an error if any. Errors are wrapped with the failing operation + path
 // so a failed move surfaces exactly which file (and which syscall) broke.
 func CopyFile(afs afero.Fs, source, dest string, fileMode, dirMode fs.FileMode) error {
-	return copyFile(context.Background(), afs, source, dest, fileMode, dirMode, nopProgress{})
+	return copyFile(context.Background(), afs, source, dest, fileMode, dirMode, nopProgress{}, &created{})
 }
 
-func copyFile(ctx context.Context, afs afero.Fs, source, dest string, fileMode, dirMode fs.FileMode, p Progress) error {
+// partialPath is where a file that replaces an existing one is written until
+// it's complete. The name is fixed per destination, so an attempt that was cut
+// off (a crash) is overwritten by the next one, and short, so it fits next to a
+// file whose own name is already as long as the filesystem allows.
+func partialPath(dest string) string {
+	return path.Join(path.Dir(dest), fmt.Sprintf(".vitrine-%016x.partial", xxhash.Sum64String(path.Base(dest))))
+}
+
+// copyFile copies one file. A new file is written in place and removed again on
+// an error. An existing one is only replaced once the new content is complete,
+// so an error or a cancel leaves the old file as it was.
+func copyFile(ctx context.Context, afs afero.Fs, source, dest string, fileMode, dirMode fs.FileMode, p Progress, made *created) (err error) {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -122,12 +129,29 @@ func copyFile(ctx context.Context, afs afero.Fs, source, dest string, fileMode, 
 		return fmt.Errorf("mkdir for %q: %w", dest, err)
 	}
 
+	// Write to dest itself, or beside it when it already exists.
+	out, replace := dest, false
+	if old, serr := lstat(afs, dest); serr == nil {
+		if old.IsDir() {
+			return fmt.Errorf("create dest %q: a folder with that name is in the way", dest)
+		}
+		out, replace = partialPath(dest), true
+	}
+
 	// Create the destination file.
-	dst, err := afs.OpenFile(dest, os.O_RDWR|os.O_CREATE|os.O_TRUNC, fileMode)
+	dst, err := afs.OpenFile(out, os.O_RDWR|os.O_CREATE|os.O_TRUNC, fileMode)
 	if err != nil {
 		return fmt.Errorf("create dest %q: %w", dest, err)
 	}
-	defer dst.Close()
+	closed := false
+	defer func() {
+		if !closed {
+			_ = dst.Close()
+		}
+		if err != nil {
+			_ = afs.Remove(out)
+		}
+	}()
 
 	p.StartFile(path.Base(source), dest)
 
@@ -135,6 +159,12 @@ func copyFile(ctx context.Context, afs afero.Fs, source, dest string, fileMode, 
 	// transfer's byte count and a canceled context aborts the copy mid-file.
 	if _, err = io.Copy(&progressWriter{w: dst, ctx: ctx, p: p}, src); err != nil {
 		return fmt.Errorf("copy bytes to %q: %w", dest, err)
+	}
+	// Some filesystems (network shares, quotas) only report a failed write on
+	// close. The source may be deleted next, so it has to count.
+	closed = true
+	if err = dst.Close(); err != nil {
+		return fmt.Errorf("finish writing %q: %w", dest, err)
 	}
 
 	// Copy the mode — best-effort. The bytes are already written; if the
@@ -145,8 +175,17 @@ func copyFile(ctx context.Context, afs afero.Fs, source, dest string, fileMode, 
 	if err != nil {
 		return fmt.Errorf("stat source %q: %w", source, err)
 	}
-	if err = afs.Chmod(dest, info.Mode()); err != nil && !ignorableMetaErr(err) {
-		return fmt.Errorf("chmod dest %q: %w", dest, err)
+	if cerr := afs.Chmod(out, info.Mode()); cerr != nil && !ignorableMetaErr(cerr) {
+		err = fmt.Errorf("chmod dest %q: %w", dest, cerr)
+		return err
+	}
+
+	if replace {
+		if err = afs.Rename(out, dest); err != nil {
+			return fmt.Errorf("replace %q: %w", dest, err)
+		}
+	} else {
+		made.add(dest)
 	}
 
 	p.FinishFile()

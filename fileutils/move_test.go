@@ -12,12 +12,16 @@ import (
 
 // xdevFs wraps an afero.Fs and forces Rename to fail with EXDEV, so
 // MoveFile always exercises its cross-device copy+delete fallback — the
-// path that real cross-bind-mount / cross-volume moves take (RC-15).
+// path that real cross-bind-mount / cross-volume moves take (RC-15). A rename
+// within one folder never crosses a mount, so that still works.
 type xdevFs struct {
 	afero.Fs
 }
 
 func (x xdevFs) Rename(oldname, newname string) error {
+	if filepath.Dir(oldname) == filepath.Dir(newname) {
+		return x.Fs.Rename(oldname, newname)
+	}
 	return &os.LinkError{Op: "rename", Old: oldname, New: newname, Err: syscall.EXDEV}
 }
 

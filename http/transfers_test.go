@@ -1,6 +1,7 @@
 package fbhttp
 
 import (
+	"os"
 	"path"
 	"strings"
 	"syscall"
@@ -186,5 +187,64 @@ func TestIsTransientTransferErr(t *testing.T) {
 		if isTransientTransferErr(e) {
 			t.Errorf("%v should NOT be transient", e)
 		}
+	}
+}
+
+// failCreateFs refuses to create one file, like a full or read-only disk.
+type failCreateFs struct {
+	afero.Fs
+	name string
+}
+
+func (f failCreateFs) OpenFile(name string, flag int, perm os.FileMode) (afero.File, error) {
+	if name == f.name {
+		return nil, &os.PathError{Op: "open", Path: name, Err: syscall.EACCES}
+	}
+	return f.Fs.OpenFile(name, flag, perm)
+}
+
+// A failed overwrite must not take the folder that was already there with it.
+func TestTransferFailedOverwriteKeepsExistingFolder(t *testing.T) {
+	fs := failCreateFs{Fs: afero.NewMemMapFs(), name: "/dst/d/b.txt"}
+	seedFile(t, fs, "/src/d/b.txt", "new")
+	seedFile(t, fs, "/dst/d/precious.txt", "keep me")
+
+	tm := newTransferManager()
+	defer tm.reg.Close()
+
+	j := tm.reg.Enqueue(1, jobs.KindCopy,
+		[]jobs.Item{{From: "/src/d", To: "/dst/d", Overwrite: true}}, testPayload(fs))
+	waitJob(t, tm, j.ID(), 1, jobs.StatusFailed)
+
+	got, err := afero.ReadFile(fs, "/dst/d/precious.txt")
+	if err != nil || string(got) != "keep me" {
+		t.Fatalf("existing file = %q (err %v), want it untouched", got, err)
+	}
+}
+
+// One bad item doesn't stop the others, and a retry only covers the bad one.
+func TestTransferContinuesPastFailedItem(t *testing.T) {
+	fs := afero.NewMemMapFs()
+	seedFile(t, fs, "/src/a.txt", "a")
+	seedFile(t, fs, "/src/c.txt", "c")
+
+	tm := newTransferManager()
+	defer tm.reg.Close()
+
+	j := tm.reg.Enqueue(1, jobs.KindCopy, []jobs.Item{
+		{From: "/src/a.txt", To: "/dst/a.txt"},
+		{From: "/src/missing.txt", To: "/dst/missing.txt"},
+		{From: "/src/c.txt", To: "/dst/c.txt"},
+	}, testPayload(fs))
+	waitJob(t, tm, j.ID(), 1, jobs.StatusFailed)
+
+	for _, name := range []string{"/dst/a.txt", "/dst/c.txt"} {
+		if _, err := fs.Stat(name); err != nil {
+			t.Errorf("%s was not copied: %v", name, err)
+		}
+	}
+	_, pending, ok := tm.reg.RetrySource(j.ID(), 1)
+	if !ok || len(pending) != 1 || pending[0].From != "/src/missing.txt" {
+		t.Errorf("retry covers %v (ok %v), want just the failed item", pending, ok)
 	}
 }
