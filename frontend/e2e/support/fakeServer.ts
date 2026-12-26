@@ -838,17 +838,37 @@ export class FakeServer {
           twoFactorEnabled: false,
         },
       ]);
+    if (/^\/users\/\d+\/2fa$/.test(api) && method === "GET")
+      return json({ enabled: false });
     if (/^\/users\/\d+$/.test(api)) {
+      const id = Number(api.slice("/users/".length));
       if (method === "PUT") {
         const body = JSON.parse(req.postData() ?? "{}") as {
-          data?: { preferences?: Record<string, unknown> };
+          which?: string[];
+          current_password?: string;
+          data?: {
+            preferences?: Record<string, unknown>;
+            password?: string;
+          };
         };
+        // The admin's own password first, then the rules for the new one.
+        if (body.which?.includes("all")) {
+          const refuse = (why: string) => text(`400 Bad Request (${why})`, 400);
+          if (body.current_password !== "correct-horse-battery")
+            return refuse("the current password is incorrect");
+          if (body.data?.password === "password1234")
+            return refuse("password is too easy");
+        }
         if (body.data?.preferences) this.preferences = body.data.preferences;
         const res = text("", 200);
         this.renewDue = true;
         return res;
       }
-      return json({ ...USER, preferences: this.preferences });
+      return json(
+        id === 1
+          ? { ...USER, preferences: this.preferences }
+          : { ...USER, id, username: "sam" }
+      );
     }
     // Background transfers: the work happens instantly; polls report it done.
     if (api === "/jobs" && method === "POST") {

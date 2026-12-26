@@ -90,3 +90,37 @@ test("a wide screen goes straight to Profile", async ({ app }) => {
   await app.goto("/settings");
   await expect(app).toHaveURL(/\/settings\/profile$/);
 });
+
+// Both passwords come back as "400 … password …". A refused new password used
+// to read as if the admin had mistyped their own.
+test("says which password is wrong when changing someone's", async ({
+  app,
+}) => {
+  await app.goto("/settings/users/2");
+  const field = app.locator("#password");
+  const save = app.getByRole("button", { name: "Save", exact: true });
+
+  await field.fill("short");
+  await expect(app.getByText("must be at least 12 characters")).toBeVisible();
+  await expect(save).toBeDisabled();
+
+  await field.fill("password1234"); // long enough, but refused as too common
+  await save.click();
+  const prompt = app.locator(".cpw");
+  await prompt.locator("input").fill("not mine");
+  await prompt.getByRole("button", { name: "OK" }).click();
+  await expect(prompt).toContainText("That isn't your password");
+
+  // With the right one, the problem is the new password: back to the form.
+  await prompt.locator("input").fill("correct-horse-battery");
+  await prompt.getByRole("button", { name: "OK" }).click();
+  await expect(prompt).toHaveCount(0);
+  await expect(app.locator("#password-problem")).toContainText("too common");
+
+  await field.fill("a much better one");
+  await expect(app.locator("#password-problem")).toHaveCount(0);
+  await save.click();
+  await prompt.locator("input").fill("correct-horse-battery");
+  await prompt.getByRole("button", { name: "OK" }).click();
+  await expect(app.getByText("User updated")).toBeVisible();
+});

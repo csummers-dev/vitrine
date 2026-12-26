@@ -311,6 +311,7 @@
 </template>
 
 <script setup lang="ts">
+import { accountProblem } from "@/utils/accountErrors";
 import UiButton from "@/components/ui/UiButton.vue";
 import UiSelect from "@/components/ui/UiSelect.vue";
 import { computed, inject, onMounted, ref } from "vue";
@@ -608,7 +609,7 @@ const updatePassword = async () => {
     passwordConf.value = "";
     currentPassword.value = "";
   } catch (e) {
-    if (e instanceof Error) $showError(e);
+    $showError(new Error(accountProblem(e).message));
   }
 };
 </script>

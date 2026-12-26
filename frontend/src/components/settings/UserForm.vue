@@ -23,14 +23,25 @@
           autocomplete="new-password"
           :placeholder="passwordPlaceholder"
           class="settings-input"
-          :class="{ 'is-error': passwordTooShort }"
+          :class="{ 'is-error': passwordTooShort || passwordError }"
+          :aria-invalid="passwordTooShort || passwordError ? 'true' : undefined"
+          aria-describedby="password-problem"
         />
         <p
           v-if="passwordTooShort"
+          id="password-problem"
           class="settings-helper settings-helper--error"
         >
           Password must be at least {{ minimumPasswordLength }}
           {{ minimumPasswordLength === 1 ? "character" : "characters" }}.
+        </p>
+        <p
+          v-else-if="passwordError"
+          id="password-problem"
+          class="settings-helper settings-helper--error"
+          role="alert"
+        >
+          {{ passwordError }}
         </p>
       </SettingsRow>
       <SettingsRow
@@ -145,15 +156,16 @@ const props = withDefaults(
     isDefault: boolean;
     createUserDir?: boolean;
     minimumPasswordLength?: number;
+    /** Why the server refused the password ("too common"). */
+    passwordError?: string;
   }>(),
   { minimumPasswordLength: 1 }
 );
 
 // Highlight the password input when the typed password is below the global
-// minimum length. Only meaningful during create — for existing users an
-// empty field means "don't change" and should NOT be flagged red.
+// minimum length. An empty field isn't flagged: for an existing user it means
+// "don't change".
 const passwordTooShort = computed(() => {
-  if (!props.isNew) return false;
   const pwd = props.user.password ?? "";
   if (pwd.length === 0) return false; // empty = neutral, button is disabled separately
   return pwd.length < props.minimumPasswordLength;

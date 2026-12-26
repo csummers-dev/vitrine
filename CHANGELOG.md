@@ -87,6 +87,8 @@ All notable changes to **vitrine**.
   lost both versions. It now stays until the new one is complete.
 - **Empty files stay.** An uploaded file of 0 bytes was removed again three
   minutes later. Both upload problems are in 3.x as well.
+- **Changing someone's password says what's wrong.** A new password that was
+  too short or too common read as if you had mistyped your own.
 - The QR code on share pages can be scanned in the dark theme.
 - **Transfers** carry on with the remaining items when one fails, and the
   panel says that something failed instead of "Transfers complete". Moving a

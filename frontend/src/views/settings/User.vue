@@ -12,6 +12,7 @@
         :isDefault="false"
         :isNew="isNew"
         :minimumPasswordLength="minimumPasswordLength"
+        :passwordError="passwordError"
       />
     </form>
 
@@ -51,7 +52,7 @@
       }}</UiButton>
       <UiButton
         variant="primary"
-        :disabled="isNew && !canCreate"
+        :disabled="isNew ? !canCreate : newPasswordTooShort"
         :disabled-reason="createDisabledReason"
         @click="save"
         >{{ isNew ? "Create user" : t("buttons.save") }}</UiButton
@@ -69,6 +70,7 @@ import { useAuthStore } from "@/stores/auth";
 import { useLayoutStore } from "@/stores/layout";
 import { users as api, settings, twofactor } from "@/api";
 import { StatusError } from "@/api/utils";
+import { accountProblem } from "@/utils/accountErrors";
 import { authMethod } from "@/utils/constants";
 import { logout } from "@/utils/auth";
 
@@ -96,8 +98,23 @@ const canCreate = computed(() => {
   return true;
 });
 
+/** Editing: a new password was typed (blank keeps the old one), but it's too
+ *  short. */
+const newPasswordTooShort = computed(() => {
+  const length = (user.value?.password ?? "").length;
+  return length > 0 && length < minimumPasswordLength.value;
+});
+
+/** Why the server refused the new password; gone once it's edited. */
+const passwordError = ref("");
+watch(
+  () => user.value?.password,
+  () => (passwordError.value = "")
+);
+
 const createDisabledReason = computed(() => {
   if (!user.value) return "";
+  if (!isNew.value && !newPasswordTooShort.value) return "";
   if ((user.value.username ?? "").trim() === "") return "Enter a username.";
   const pwd = user.value.password ?? "";
   if (pwd.length < minimumPasswordLength.value) {
@@ -264,20 +281,14 @@ const send = async (currentPassword: string) => {
       $showSuccess(t("settings.userUpdated"));
     }
   } catch (e) {
-    // When we're inside the current-password prompt, re-throw so it can
-    // display the error inline. Otherwise (no-password path) fall back to
-    // a toast.
-    if (isCurrentPasswordRequired.value) {
-      // Normalize 403 → friendly message; pass through other messages.
-      if (
-        e instanceof StatusError &&
-        (e.status === 403 || /password/i.test(e.message))
-      ) {
-        throw new Error("Incorrect password. Please try again.");
-      }
-      throw e;
-    }
-    if (e instanceof Error) $showError(e);
+    // Only a wrong confirming password belongs in the prompt: re-throw it, so
+    // it stays open for another try. Anything else is about the account, so
+    // let the prompt close and say it where it can be fixed.
+    const problem = accountProblem(e);
+    if (problem.about === "confirm" && isCurrentPasswordRequired.value)
+      throw new Error(problem.message);
+    if (problem.about === "password") passwordError.value = problem.message;
+    $showError(new Error(problem.message));
   }
 };
 </script>
