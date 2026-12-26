@@ -2,7 +2,9 @@ package jobs
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -332,5 +334,29 @@ func TestRetrySourceRejectsNonRetryable(t *testing.T) {
 	// A completed job is not retryable.
 	if _, _, ok := r.RetrySource(j.ID(), 1); ok {
 		t.Fatal("a completed job must not be retryable")
+	}
+}
+
+// A job that hasn't finished must not carry a finish time at all: the client
+// reads any value as finished, and hid running transfers because of it.
+func TestSnapshotLeavesOutUnsetTimes(t *testing.T) {
+	hold := make(chan struct{})
+	r := New(func(context.Context, *Job) error { <-hold; return nil })
+	defer r.Close()
+	j := r.Enqueue(1, KindCopy, sampleItems(), nil)
+	waitStatus(t, r, j.ID(), 1, StatusRunning)
+
+	b, err := json.Marshal(j.Snapshot())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := string(b); strings.Contains(s, "finishedAt") || !strings.Contains(s, "startedAt") {
+		t.Errorf("running job = %s", s)
+	}
+
+	close(hold)
+	waitStatus(t, r, j.ID(), 1, StatusCompleted)
+	if b, _ = json.Marshal(j.Snapshot()); !strings.Contains(string(b), "finishedAt") {
+		t.Errorf("finished job = %s", b)
 	}
 }

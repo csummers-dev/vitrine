@@ -14,10 +14,10 @@ import (
 	"github.com/gorilla/mux"
 	"github.com/spf13/afero"
 
-	fberrors "github.com/csummers-dev/vitrine/v3/errors"
-	"github.com/csummers-dev/vitrine/v3/events"
-	"github.com/csummers-dev/vitrine/v3/fileutils"
-	"github.com/csummers-dev/vitrine/v3/jobs"
+	fberrors "github.com/csummers-dev/vitrine/v4/errors"
+	"github.com/csummers-dev/vitrine/v4/events"
+	"github.com/csummers-dev/vitrine/v4/fileutils"
+	"github.com/csummers-dev/vitrine/v4/jobs"
 )
 
 // transferPayload is the per-job execution context the worker reads back off the
@@ -33,10 +33,6 @@ type transferPayload struct {
 	// same-volume (fast-lane) moves — an instant rename copies nothing, so
 	// walking the (possibly huge) tree is pure wasted I/O (2.4.0 Stage 3 / G).
 	prewalk bool
-	// retry marks a re-run of a failed/interrupted job: each item's
-	// destination is cleared first to drop any partial left by the original
-	// crash before re-copying (2.4.0 Stage 3 / D).
-	retry bool
 	// verify turns on the post-copy integrity check (2.4.0 Stage 4 / F): a copy
 	// is re-read + hashed against its source, and a cross-volume move verifies
 	// before deleting the source. A mismatch fails the item, keeping the source.
@@ -57,10 +53,11 @@ func newTransferManager() *transferManager {
 }
 
 // execute is the jobs.Executor. It copies/moves each item with byte-level
-// progress, honoring cancellation. On any item error (including cancel) it rolls
-// back that item's partial destination, leaves the source untouched, and stops
-// the batch. Each successful item publishes the matching audit event — parity
-// with the synchronous PATCH handler.
+// progress, honoring cancellation. A failed item is rolled back (only what the
+// copy created; see fileutils.CopyWithProgress) with its source untouched, and
+// the remaining items still run; the job then ends as failed and a retry covers
+// just the failed ones. A cancel stops the batch. Each successful item publishes
+// the matching audit event — parity with the synchronous PATCH handler.
 //
 // Note: unlike the PATCH handler this does NOT proactively evict the moved
 // file's thumbnail cache entries. Those are keyed by path, so a moved file just
@@ -93,26 +90,19 @@ func (tm *transferManager) execute(ctx context.Context, j *jobs.Job) error {
 	}
 
 	isCopy := j.Kind() == jobs.KindCopy
+	var errs []error
 	for i, it := range j.Items() {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
 		j.StartFile(path.Base(it.From), it.To)
 
-		// On a retry, clear any partial destination the original run's crash
-		// left behind before re-copying (Stage 3 / D). A fresh run's dest is
-		// already conflict-resolved upstream, so this only runs for retries.
-		if pl.retry {
-			_ = pl.fs.RemoveAll(it.To)
-		}
-
-		err := tm.transferItem(ctx, pl, j, isCopy, it)
-		if err != nil {
-			// Roll back this item's partial destination. The source is never
-			// touched until a copy fully succeeds (MoveFileWithProgress), so a
-			// canceled or failed transfer loses nothing.
-			_ = pl.fs.RemoveAll(it.To)
-			return err
+		if err := tm.transferItem(ctx, pl, j, isCopy, it); err != nil {
+			if ctx.Err() != nil {
+				return err
+			}
+			errs = append(errs, err)
+			continue
 		}
 
 		switch {
@@ -130,6 +120,10 @@ func (tm *transferManager) execute(ctx context.Context, j *jobs.Job) error {
 		tm.reg.PersistProgress(j)
 	}
 
+	if len(errs) > 0 {
+		return errors.Join(errs...)
+	}
+
 	// Pin counters to totals so an instant (same-volume) rename — which copies
 	// nothing — still reads 100% / N-of-N.
 	j.MarkComplete()
@@ -137,9 +131,8 @@ func (tm *transferManager) execute(ctx context.Context, j *jobs.Job) error {
 }
 
 // transferItem runs one item's copy/move, auto-retrying a TRANSIENT failure up
-// to twice with a short backoff before giving up (Stage 3 / D). A retry first
-// clears the partial destination so the next attempt starts clean. Cancellation
-// and non-transient errors (missing source, permission, no space) fail
+// to twice with a short backoff before giving up (Stage 3 / D). Each failed
+// attempt has already rolled itself back. Cancellation and non-transient errors (missing source, permission, no space) fail
 // immediately — retrying them just wastes time.
 func (tm *transferManager) transferItem(ctx context.Context, pl *transferPayload, j *jobs.Job, isCopy bool, it jobs.Item) error {
 	const maxAttempts = 3 // original + 2 retries
@@ -147,7 +140,6 @@ func (tm *transferManager) transferItem(ctx context.Context, pl *transferPayload
 	var err error
 	for attempt := 0; attempt < maxAttempts; attempt++ {
 		if attempt > 0 {
-			_ = pl.fs.RemoveAll(it.To) // clear the failed attempt's partial
 			select {
 			case <-ctx.Done():
 				return ctx.Err()
@@ -155,14 +147,12 @@ func (tm *transferManager) transferItem(ctx context.Context, pl *transferPayload
 			}
 		}
 		switch {
+		case isCopy && pl.verify:
+			// Verify the new copy against its source; a mismatch fails the item
+			// (the source is untouched by a copy, so nothing is lost).
+			err = fileutils.CopyVerified(ctx, pl.fs, it.From, it.To, pl.fileMode, pl.dirMode, j)
 		case isCopy:
 			err = fileutils.CopyWithProgress(ctx, pl.fs, it.From, it.To, pl.fileMode, pl.dirMode, j)
-			// Verify the new copy against its source; a mismatch fails the item
-			// (the source is untouched by a copy, so nothing is lost). Skipped on
-			// a copy error — there's nothing valid to verify.
-			if err == nil && pl.verify {
-				err = fileutils.Verify(pl.fs, it.From, it.To)
-			}
 		case pl.verify:
 			// MoveFileVerified keeps the source if the cross-volume copy doesn't
 			// hash-match (the same-volume rename path is a no-op verify).
@@ -292,19 +282,18 @@ func (tm *transferManager) jobsPostHandler() handleFunc {
 			items = append(items, jobs.Item{From: src, To: dst, Overwrite: ri.Overwrite, Rename: ri.Rename})
 		}
 
-		_, view := tm.schedule(r, d, kind, items, false)
+		_, view := tm.schedule(r, d, kind, items)
 		return renderJSON(w, r, view)
 	})
 }
 
 // schedule builds the per-request execution payload and routes the items onto
 // the right worker lane, returning the enqueued job + its initial snapshot.
-// Shared by the POST and retry handlers. `retry` marks a re-run (clears partial
-// destinations before re-copying). A same-volume move takes the FAST lane (an
-// instant rename that needn't wait behind a long copy) and skips the prewalk
+// Shared by the POST and retry handlers. A same-volume move takes the FAST lane
+// (an instant rename that needn't wait behind a long copy) and skips the prewalk
 // (Stage 3 / G); everything else takes the main lane with a byte-counting
 // prewalk. SameVolume is conservative, so anything uncertain falls back.
-func (tm *transferManager) schedule(r *http.Request, d *data, kind jobs.Kind, items []jobs.Item, retry bool) (*jobs.Job, jobs.JobView) {
+func (tm *transferManager) schedule(r *http.Request, d *data, kind jobs.Kind, items []jobs.Item) (*jobs.Job, jobs.JobView) {
 	fast := kind == jobs.KindMove
 	if fast {
 		for _, it := range items {
@@ -322,7 +311,6 @@ func (tm *transferManager) schedule(r *http.Request, d *data, kind jobs.Kind, it
 		dirMode:  d.settings.DirMode,
 		base:     eventBase(r, d),
 		prewalk:  !fast, // a fast-lane rename copies nothing → no prewalk
-		retry:    retry,
 		verify:   d.settings.VerifyTransfers,
 	}
 
@@ -340,6 +328,7 @@ func (tm *transferManager) schedule(r *http.Request, d *data, kind jobs.Kind, it
 func (tm *transferManager) jobsRetryHandler() handleFunc {
 	return withUser(func(w http.ResponseWriter, r *http.Request, d *data) (int, error) {
 		oldID := mux.Vars(r)["id"]
+		old, _ := tm.reg.Get(oldID, d.user.ID)
 		kind, items, ok := tm.reg.RetrySource(oldID, d.user.ID)
 		if !ok {
 			return http.StatusNotFound, nil
@@ -357,6 +346,12 @@ func (tm *transferManager) jobsRetryHandler() handleFunc {
 		// paths are already conflict-resolved (To carries any "(1)" suffix), so we
 		// only re-check scope + the overwrite-needs-Modify gate — not the
 		// conflict/self-copy logic the POST handler runs on un-resolved input.
+		//
+		// The destination is never cleared first. After an interrupted job it
+		// holds a partial copy, which the retry completes (its files are all
+		// written again). After a failed or canceled one it was rolled back, so
+		// anything there now is someone's own: refuse, unless the transfer was
+		// told to overwrite.
 		for _, it := range items {
 			if !d.Check(it.From) || !d.Check(it.To) {
 				return http.StatusForbidden, nil
@@ -364,8 +359,15 @@ func (tm *transferManager) jobsRetryHandler() handleFunc {
 			if it.Overwrite && !d.user.Perm.Modify {
 				return http.StatusForbidden, nil
 			}
+			if !it.Overwrite && old.Status != jobs.StatusInterrupted {
+				if _, err := d.user.Fs.Stat(it.To); err == nil {
+					return http.StatusConflict, fmt.Errorf(
+						"can't retry %q: an item with that name already exists in the destination folder",
+						path.Base(it.To))
+				}
+			}
 		}
-		_, view := tm.schedule(r, d, kind, items, true)
+		_, view := tm.schedule(r, d, kind, items)
 		tm.reg.Dismiss(oldID, d.user.ID) // drop the now-superseded job + its record
 		return renderJSON(w, r, view)
 	})

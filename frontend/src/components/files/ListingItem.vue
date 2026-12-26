@@ -2,7 +2,7 @@
   <div
     class="item"
     :class="{ 'item--spring-loaded': springProgress > 0, 'item--cut': isCut }"
-    role="button"
+    role="row"
     tabindex="0"
     :draggable="isDraggable && !isRenaming"
     @dragstart="dragStart($event)"
@@ -28,7 +28,7 @@
     <!-- Selection checkbox. On its own click handler (stop-propagation) so it
          toggles selection WITHOUT triggering the row's open — the only way to
          multi-select on touch, where a plain row tap now opens the item. -->
-    <div class="item__select" @click.stop="onSelectClick">
+    <div class="item__select" role="gridcell" @click.stop="onSelectClick">
       <div v-if="isSelected" class="item__checkbox item__checkbox--checked">
         <Icon
           name="check"
@@ -41,7 +41,7 @@
     </div>
 
     <!-- Name cell: icon squircle + name (inline) -->
-    <div class="item__name">
+    <div class="item__name" role="gridcell">
       <div class="item__icon" :class="iconColorClass">
         <!-- Native lazy load (not v-lazy): vue-lazyload swaps the failing URL
              for its own error placeholder and never re-dispatches the native
@@ -55,6 +55,7 @@
           loading="lazy"
           decoding="async"
           class="item__thumb"
+          alt=""
           @error="onThumbError"
         />
         <!-- Inner wrapper: display:contents in list/grid (layout-transparent),
@@ -62,6 +63,24 @@
         <div v-else class="item__icon-inner">
           <Icon :name="iconName" :size="16" :stroke-width="1.6" />
         </div>
+        <!-- 3.4: watched tick / partly-watched progress bar on videos. Plain
+             elements (not <Icon>): `.item__icon svg` rules resize every svg
+             inside the tile. -->
+        <span
+          v-if="videoWatched"
+          class="item__watched"
+          title="Watched"
+          aria-label="Watched"
+          >✓</span
+        >
+        <span
+          v-else-if="videoFraction > 0"
+          class="item__progress"
+          aria-hidden="true"
+          ><span
+            class="item__progress-fill"
+            :style="{ width: `${Math.round(videoFraction * 100)}%` }"
+        /></span>
         <!-- Spring-load progress ring (F6): renders only while a drag is
              hovering this folder, fills clockwise over 3s, then we
              navigate into the folder. V2: ONLY the filling arc is drawn —
@@ -96,6 +115,7 @@
           v-model.trim="renameValue"
           class="item__name-text item__rename-input"
           type="text"
+          :aria-label="`Rename ${name}`"
           autocomplete="off"
           spellcheck="false"
           @click.stop
@@ -108,7 +128,13 @@
           v-else
           class="item__name-text name"
           :class="{ 'is-moving': isMoving }"
-          ><span class="item__name-glyph">{{ displayedName }}</span></span
+          :title="name"
+          ><span class="item__name-glyph"
+            ><span class="item__name-base">{{ nameParts.base }}</span
+            ><span v-if="nameParts.ext" class="item__name-ext">{{
+              nameParts.ext
+            }}</span></span
+          ></span
         >
         <div class="item__name-compact-meta">
           <time :datetime="modified">{{ humanTime() }}</time>
@@ -137,24 +163,29 @@
 
     <!-- Meta wrapper: display:contents in list mode (so children become grid items),
          flex row in mosaic mode (so size · modified appear inline; CSS order swaps them) -->
-    <div class="item__meta">
+    <div class="item__meta" role="presentation">
       <!-- Modified -->
-      <div class="item__modified modified">
+      <div class="item__modified modified" role="gridcell">
         <time :datetime="modified">{{ humanTime() }}</time>
       </div>
 
       <!-- Size -->
-      <div v-if="isDir" class="item__size size" data-order="-1">
+      <div v-if="isDir" class="item__size size" role="gridcell" data-order="-1">
         <template v-if="dirSizeLabel">{{ dirSizeLabel }}</template>
         <template v-else>&mdash;</template>
       </div>
-      <div v-else class="item__size size" :data-order="humanSize()">
+      <div
+        v-else
+        class="item__size size"
+        role="gridcell"
+        :data-order="humanSize()"
+      >
         {{ humanSize() }}
       </div>
     </div>
 
     <!-- Actions menu trigger -->
-    <div class="item__actions">
+    <div class="item__actions" role="gridcell">
       <!-- Favorite star (v1.3 S3-2). Folders only. Hover-visible
            when not favorited; permanently visible (filled) when
            favorited so the user can find their pins at a glance. -->
@@ -212,6 +243,8 @@ import { useLayoutStore } from "@/stores/layout";
 import { useTagsStore } from "@/stores/tags";
 import { usePreferences } from "@/composables/usePreferences";
 import { useFavorites } from "@/composables/useFavorites";
+import { useRecents } from "@/composables/useRecents";
+import { useVideoProgress } from "@/composables/useVideoProgress";
 import { useImageHoverPreview } from "@/composables/useImageHoverPreview";
 import { startTransfer, isPathInMove } from "@/utils/transfers";
 import { useTransfers } from "@/composables/useTransfers";
@@ -229,7 +262,7 @@ import { resolveRowDropMode } from "@/utils/dropZone";
 import { fileIcon, fileIconColor } from "@/utils/fileIcon";
 import { setDragGhost } from "@/utils/dragGhost";
 import { startDragBadge, endDragBadge } from "@/utils/dragCopyMoveBadge";
-import dayjs from "dayjs";
+import { shortWhen } from "@/utils/relativeTime";
 import { files as api } from "@/api";
 import { removePrefix } from "@/api/utils";
 import { useFolderSizes } from "@/composables/useFolderSizes";
@@ -271,6 +304,9 @@ const props = defineProps<{
   index: number;
   readOnly?: boolean;
   path?: string;
+  /** 4.0 3.2: ask the server for this folder's cover art (folder tiles in
+   *  grid / gallery views). */
+  folderCover?: boolean;
 }>();
 
 // v1.3 H12: row drag-drop notifications so FileListing can route drops.
@@ -297,7 +333,19 @@ const layoutStore = useLayoutStore();
 const folderSizes = useFolderSizes();
 const tagsStore = useTagsStore();
 const prefs = usePreferences();
+const videoProgress = useVideoProgress();
+// Reactive through prefs (user.preferences is reactive).
+const videoWatched = computed(
+  () =>
+    props.type === "video" &&
+    !!props.path &&
+    videoProgress.isWatched(props.path)
+);
+const videoFraction = computed(() =>
+  props.type === "video" && props.path ? videoProgress.fraction(props.path) : 0
+);
 const favorites = useFavorites();
+const recents = useRecents();
 const { movingPaths } = useTransfers();
 
 // True while this item is part of an in-flight MOVE (the floating transfer dock
@@ -333,6 +381,15 @@ const showExtensions = computed<boolean>(() =>
 const displayedName = computed(() =>
   displayName(props.name, props.isDir, showExtensions.value)
 );
+// The shown name in two parts so a long name truncates in the middle and its
+// extension stays visible (Phase 6, 4.2). Folders, dotfiles and unusually
+// long "extensions" stay in one piece.
+const nameParts = computed(() => {
+  const shown = displayedName.value;
+  if (props.isDir) return { base: shown, ext: "" };
+  const { base, ext } = splitExtension(shown);
+  return ext && ext.length <= 8 ? { base, ext } : { base: shown, ext: "" };
+});
 // True when this row should hide its extension (a file, pref off, and it
 // actually has a splittable extension). Drives the rename base/ext handling.
 const hideExtension = computed(
@@ -506,7 +563,10 @@ const onThumbError = () => {
 watch(
   () => [props.url, props.isDir, props.modified] as const,
   () => {
-    if (props.isDir && props.url) {
+    // Only for the user's own files: a shared folder's row has a /share/
+    // URL that /api/folder-size can't resolve, and for a visitor who isn't
+    // signed in the call came back 401, which signs out (to the login page).
+    if (props.isDir && props.url?.startsWith("/files/")) {
       void folderSizes.ensure(props.url, String(props.modified ?? ""));
     }
   },
@@ -515,6 +575,7 @@ watch(
 
 const showThumbnail = computed(() => {
   if (props.readOnly || !props.path || thumbError.value) return false;
+  if (props.isDir) return !!props.folderCover && enableThumbs;
   const ext = getExtension(props.name).toLowerCase();
   if (props.type === "image") return enableThumbs;
   if (props.type === "video") return enableThumbs && enableVideoThumbs;
@@ -745,6 +806,10 @@ const undoRename = async (
   try {
     await api.move([{ from: fromLink, to: toLink }]);
     if (wasDir) favorites.renamePath(fromLink, toLink);
+    recents.renamePath(
+      decodeURIComponent(removePrefix(fromLink)),
+      decodeURIComponent(removePrefix(toLink))
+    );
     listing.setPreselect(decodeURIComponent(removePrefix(toLink)));
   } catch (e) {
     if (e instanceof Error) $showError(e);
@@ -806,6 +871,11 @@ const submitRename = async () => {
     // Keep any Favorites pointing at this folder (or its descendants)
     // pinned — follow the rename instead of letting the link break.
     if (wasDir) favorites.renamePath(oldLink, newLink);
+    // Recent files follow the rename too (Phase 6, 3.5).
+    recents.renamePath(
+      decodeURIComponent(removePrefix(oldLink)),
+      decodeURIComponent(removePrefix(newLink))
+    );
     // Decode the path before queueing it — removePrefix(newLink) is
     // URL-encoded (we built newLink with encodeURIComponent), but
     // item.path in the next listing is decoded. Without this decode
@@ -837,27 +907,7 @@ const dirSizeLabel = computed(() => {
   return s === undefined ? "" : filesize(s);
 });
 
-const humanTime = () => {
-  const m = dayjs(props.modified);
-  const now = dayjs();
-
-  // Same calendar day → "Nh ago" (rounded to nearest hour, min 1)
-  if (m.isSame(now, "day")) {
-    const hours = Math.max(
-      1,
-      Math.round((now.valueOf() - m.valueOf()) / 3600000)
-    );
-    return `${hours}h ago`;
-  }
-
-  // Same year → "MMM D"   (e.g. "May 24")
-  if (m.isSame(now, "year")) {
-    return m.format("MMM D");
-  }
-
-  // Older → "MMM D, YYYY" (e.g. "May 24, 2025")
-  return m.format("MMM D, YYYY");
-};
+const humanTime = () => shortWhen(props.modified);
 
 const dragStart = (event: DragEvent) => {
   // Promote + snapshot the drag selection (shared with the lifted touch
@@ -1055,7 +1105,7 @@ const drop = async (event: DragEvent) => {
   );
   if (dragged.length === 0) return;
 
-  const items: any[] = dragged.map((it) => ({
+  const items = dragged.map((it) => ({
     from: it.url,
     to: props.url + encodeURIComponent(it.name),
     name: it.name,

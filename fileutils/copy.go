@@ -38,7 +38,51 @@ func Copy(afs afero.Fs, src, dst string, fileMode, dirMode fs.FileMode) error {
 // CopyWithProgress is Copy with cancellation + progress reporting. ctx is
 // checked between chunks and files so a large copy aborts promptly on cancel;
 // p (may be nil) receives byte + per-file progress.
+//
+// When dst already exists the copy MERGES into it: same-named files are
+// replaced, everything else is kept. On any error — including cancellation —
+// only what this copy created is removed again, so a folder that was already
+// there never loses its contents.
 func CopyWithProgress(ctx context.Context, afs afero.Fs, src, dst string, fileMode, dirMode fs.FileMode, p Progress) error {
+	made := &created{}
+	if err := copyTree(ctx, afs, src, dst, fileMode, dirMode, p, made); err != nil {
+		made.undo(afs)
+		return err
+	}
+	return nil
+}
+
+// CopyVerified is CopyWithProgress followed by an integrity check (Verify). On
+// a mismatch the new copy is removed and ErrVerifyMismatch returned.
+func CopyVerified(ctx context.Context, afs afero.Fs, src, dst string, fileMode, dirMode fs.FileMode, p Progress) error {
+	made := &created{}
+	err := copyTree(ctx, afs, src, dst, fileMode, dirMode, p, made)
+	if err == nil {
+		err = Verify(afs, src, dst)
+	}
+	if err != nil {
+		made.undo(afs)
+	}
+	return err
+}
+
+// created records, in order, the files and folders a copy added, so a failed
+// copy can take back exactly those and nothing that was there before.
+type created struct{ paths []string }
+
+func (c *created) add(p string) { c.paths = append(c.paths, p) }
+
+// undo removes the recorded paths, newest first (children before their
+// folder). Remove, not RemoveAll: a folder that something else has written to
+// since stays.
+func (c *created) undo(afs afero.Fs) {
+	for i := len(c.paths) - 1; i >= 0; i-- {
+		_ = afs.Remove(c.paths[i])
+	}
+	c.paths = nil
+}
+
+func copyTree(ctx context.Context, afs afero.Fs, src, dst string, fileMode, dirMode fs.FileMode, p Progress, made *created) error {
 	if p == nil {
 		p = nopProgress{}
 	}
@@ -62,12 +106,16 @@ func CopyWithProgress(ctx context.Context, afs afero.Fs, src, dst string, fileMo
 
 	info, err := afs.Stat(src)
 	if err != nil {
+		// A link whose target is gone can't be followed, but it can be copied.
+		if li, lerr := lstat(afs, src); lerr == nil && li.Mode()&fs.ModeSymlink != 0 {
+			return copySymlink(afs, src, dst, made)
+		}
 		return err
 	}
 	if info.IsDir() {
-		return copyDir(ctx, afs, src, dst, fileMode, dirMode, p)
+		return copyDir(ctx, afs, src, dst, fileMode, dirMode, p, made)
 	}
-	return copyFile(ctx, afs, src, dst, fileMode, dirMode, p)
+	return copyFile(ctx, afs, src, dst, fileMode, dirMode, p, made)
 }
 
 // CountBytes walks src and returns the total size + count of regular files —

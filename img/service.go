@@ -7,13 +7,21 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"image/gif"
+	"image/jpeg"
+	"image/png"
 	"io"
+	"strings"
 
-	"github.com/disintegration/imaging"
 	"github.com/dsoprea/go-exif/v3"
 	"github.com/marusama/semaphore/v2"
 
 	exifcommon "github.com/dsoprea/go-exif/v3/common"
+
+	"golang.org/x/image/bmp"
+	"golang.org/x/image/tiff"
+	// Registers the WebP decoder with image.Decode (4.0 Phase 3.1).
+	_ "golang.org/x/image/webp"
 )
 
 // ErrUnsupportedFormat means the given image format is not supported.
@@ -51,20 +59,22 @@ bmp
 */
 type Format int
 
-func (x Format) toImaging() imaging.Format {
+// jpegQuality is the quality of the JPEG previews and thumbnails.
+const jpegQuality = 95
+
+// encode writes a picture in this format.
+func (x Format) encode(out io.Writer, src image.Image) error {
 	switch x {
-	case FormatJpeg:
-		return imaging.JPEG
 	case FormatPng:
-		return imaging.PNG
+		return png.Encode(out, src)
 	case FormatGif:
-		return imaging.GIF
+		return gif.Encode(out, src, nil)
 	case FormatTiff:
-		return imaging.TIFF
+		return tiff.Encode(out, src, &tiff.Options{Compression: tiff.Deflate, Predictor: true})
 	case FormatBmp:
-		return imaging.BMP
+		return bmp.Encode(out, src)
 	default:
-		return imaging.JPEG
+		return jpeg.Encode(out, src, &jpeg.Options{Quality: jpegQuality})
 	}
 }
 
@@ -77,16 +87,16 @@ low
 */
 type Quality int
 
-func (x Quality) resampleFilter() imaging.ResampleFilter {
+func (x Quality) resampleFilter() filter {
 	switch x {
 	case QualityHigh:
-		return imaging.Lanczos
+		return lanczosFilter
 	case QualityMedium:
-		return imaging.Box
+		return boxFilter
 	case QualityLow:
-		return imaging.NearestNeighbor
+		return nearestFilter
 	default:
-		return imaging.Box
+		return boxFilter
 	}
 }
 
@@ -99,20 +109,18 @@ fill
 type ResizeMode int
 
 func (s *Service) FormatFromExtension(ext string) (Format, error) {
-	format, err := imaging.FormatFromExtension(ext)
-	if err != nil {
-		return -1, ErrUnsupportedFormat
-	}
-	switch format {
-	case imaging.JPEG:
+	switch strings.ToLower(ext) {
+	case ".jpg", ".jpeg":
 		return FormatJpeg, nil
-	case imaging.PNG:
+	// WebP decodes (x/image/webp) but can't be encoded, so resized WebP
+	// comes out as PNG unless the caller asks for a format (thumbs: JPEG).
+	case ".png", ".webp":
 		return FormatPng, nil
-	case imaging.GIF:
+	case ".gif":
 		return FormatGif, nil
-	case imaging.TIFF:
+	case ".tif", ".tiff":
 		return FormatTiff, nil
-	case imaging.BMP:
+	case ".bmp":
 		return FormatBmp, nil
 	}
 	return -1, ErrUnsupportedFormat
@@ -175,21 +183,20 @@ func (s *Service) Resize(ctx context.Context, in io.Reader, width, height int, o
 		}
 	}
 
-	img, err := imaging.Decode(wrappedReader, imaging.AutoOrientation(true))
+	src, orientation, err := decode(wrappedReader)
 	if err != nil {
 		return err
 	}
 
-	switch config.resizeMode {
-	case ResizeModeFill:
-		img = imaging.Fill(img, width, height, imaging.Center, config.quality.resampleFilter())
-	case ResizeModeFit:
-		fallthrough
-	default:
-		img = imaging.Fit(img, width, height, config.quality.resampleFilter())
+	resize := fit
+	if config.resizeMode == ResizeModeFill {
+		resize = fill
 	}
-
-	return imaging.Encode(out, img, config.format.toImaging())
+	resized, err := resize(src, orientation, width, height, config.quality.resampleFilter())
+	if err != nil {
+		return err
+	}
+	return config.format.encode(out, resized)
 }
 
 func (s *Service) detectFormat(in io.Reader) (Format, io.Reader, error) {
@@ -207,6 +214,9 @@ func (s *Service) detectFormat(in io.Reader) (Format, io.Reader, error) {
 			imgConfig.Width, imgConfig.Height, MaxImageWidth, MaxImageHeight, ErrImageTooLarge)
 	}
 
+	if imgFormat == "webp" {
+		return FormatPng, io.MultiReader(buf, in), nil
+	}
 	format, err := ParseFormat(imgFormat)
 	if err != nil {
 		return 0, nil, ErrUnsupportedFormat

@@ -11,9 +11,9 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
-	"github.com/csummers-dev/vitrine/v3/auth"
-	fberrors "github.com/csummers-dev/vitrine/v3/errors"
-	"github.com/csummers-dev/vitrine/v3/settings"
+	"github.com/csummers-dev/vitrine/v4/auth"
+	fberrors "github.com/csummers-dev/vitrine/v4/errors"
+	"github.com/csummers-dev/vitrine/v4/settings"
 )
 
 func init() {
@@ -34,6 +34,8 @@ func addConfigFlags(flags *pflag.FlagSet) {
 	flags.BoolP("signup", "s", false, "allow users to signup")
 	flags.Bool("hideLoginButton", false, "hide login button from public pages")
 	flags.Bool("createUserDir", false, "generate user's home directory automatically")
+	flags.Bool("requireAdminTwoFactor", false, "make admins set up two-factor sign-in before using admin features (password sign-in only)")
+	flags.Bool("askArchiveFormat", false, "ask which archive format to use when downloading a folder or several items (off: zip)")
 	flags.Uint("minimumPasswordLength", settings.DefaultMinimumPasswordLength, "minimum password length for new users")
 	flags.String("shell", "", "shell command to which other commands should be appended")
 
@@ -46,6 +48,18 @@ func addConfigFlags(flags *pflag.FlagSet) {
 	flags.String("auth.header", "", "HTTP header for auth.method=proxy")
 	flags.String("auth.command", "", "command for auth.method=hook")
 	flags.String("auth.logoutPage", "", "url of custom logout page")
+
+	flags.String("oidc.issuer", "", "OpenID Connect issuer URL for auth.method=oidc")
+	flags.String("oidc.clientId", "", "OpenID Connect client ID")
+	flags.String("oidc.clientSecret", "", "OpenID Connect client secret")
+	flags.StringSlice("oidc.scopes", nil, "scopes to request (default openid,profile,email)")
+	flags.String("oidc.usernameClaim", "", "claim used as the username (default preferred_username)")
+	flags.String("oidc.groupsClaim", "", "claim listing the user's groups (default groups)")
+	flags.String("oidc.adminGroup", "", "members of this group are admins")
+	flags.Bool("oidc.autoCreate", true, "create accounts for new users on first sign-in")
+	flags.Bool("oidc.passwordLogin", true, "keep password sign-in available beside SSO")
+	flags.String("oidc.name", "", "provider name shown on the sign-in button")
+	flags.String("oidc.redirectURL", "", "callback URL to register with the provider, if vitrine can't work it out (…/api/auth/oidc/callback)")
 
 	flags.String("recaptcha.host", "https://www.google.com", "use another host for ReCAPTCHA. recaptcha.net might be useful in China")
 	flags.String("recaptcha.key", "", "ReCaptcha site key")
@@ -169,6 +183,72 @@ func getHookAuth(flags *pflag.FlagSet, defaultAuther map[string]interface{}) (au
 	return &auth.HookAuth{Command: command}, nil
 }
 
+// getOIDCAuth reads the oidc.* flags. On "config set", flags that weren't
+// given keep their stored values.
+func getOIDCAuth(flags *pflag.FlagSet, defaultAuther map[string]interface{}) (auth.Auther, error) {
+	a := &auth.OIDCAuth{AutoCreate: true, PasswordLogin: true}
+	if defaultAuther != nil {
+		raw, err := json.Marshal(defaultAuther)
+		if err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal(raw, a); err != nil {
+			return nil, err
+		}
+	}
+	str := func(name string, dst *string) error {
+		if defaultAuther == nil || flags.Changed(name) {
+			v, err := flags.GetString(name)
+			if err != nil {
+				return err
+			}
+			*dst = v
+		}
+		return nil
+	}
+	boolean := func(name string, dst *bool) error {
+		if defaultAuther == nil || flags.Changed(name) {
+			v, err := flags.GetBool(name)
+			if err != nil {
+				return err
+			}
+			*dst = v
+		}
+		return nil
+	}
+	for name, dst := range map[string]*string{
+		"oidc.issuer":        &a.Issuer,
+		"oidc.clientId":      &a.ClientID,
+		"oidc.clientSecret":  &a.ClientSecret,
+		"oidc.usernameClaim": &a.UsernameClaim,
+		"oidc.groupsClaim":   &a.GroupsClaim,
+		"oidc.adminGroup":    &a.AdminGroup,
+		"oidc.name":          &a.ProviderName,
+		"oidc.redirectURL":   &a.RedirectURL,
+	} {
+		if err := str(name, dst); err != nil {
+			return nil, err
+		}
+	}
+	if err := boolean("oidc.autoCreate", &a.AutoCreate); err != nil {
+		return nil, err
+	}
+	if err := boolean("oidc.passwordLogin", &a.PasswordLogin); err != nil {
+		return nil, err
+	}
+	if defaultAuther == nil || flags.Changed("oidc.scopes") {
+		scopes, err := flags.GetStringSlice("oidc.scopes")
+		if err != nil {
+			return nil, err
+		}
+		a.Scopes = scopes
+	}
+	if a.Issuer == "" || a.ClientID == "" {
+		return nil, errors.New("you must set 'oidc.issuer' and 'oidc.clientId' for method 'oidc'")
+	}
+	return a, nil
+}
+
 func getAuthentication(flags *pflag.FlagSet, defaults ...interface{}) (settings.AuthMethod, auth.Auther, error) {
 	method, defaultAuther, err := getAuthMethod(flags, defaults...)
 	if err != nil {
@@ -185,6 +265,8 @@ func getAuthentication(flags *pflag.FlagSet, defaults ...interface{}) (settings.
 		auther, err = getJSONAuth(flags, defaultAuther)
 	case auth.MethodHookAuth:
 		auther, err = getHookAuth(flags, defaultAuther)
+	case auth.MethodOIDCAuth:
+		auther, err = getOIDCAuth(flags, defaultAuther)
 	default:
 		return "", nil, fberrors.ErrInvalidAuthMethod
 	}
@@ -202,6 +284,8 @@ func printSettings(ser *settings.Server, set *settings.Settings, auther auth.Aut
 	fmt.Fprintf(w, "Sign up:\t%t\n", set.Signup)
 	fmt.Fprintf(w, "Hide Login Button:\t%t\n", set.HideLoginButton)
 	fmt.Fprintf(w, "Create User Dir:\t%t\n", set.CreateUserDir)
+	fmt.Fprintf(w, "Require Admin Two-Factor:\t%t\n", set.RequireAdminTwoFactor)
+	fmt.Fprintf(w, "Ask Archive Format:\t%t\n", set.AskArchiveFormat)
 	fmt.Fprintf(w, "Logout Page:\t%s\n", set.LogoutPage)
 	fmt.Fprintf(w, "Minimum Password Length:\t%d\n", set.MinimumPasswordLength)
 	fmt.Fprintf(w, "Auth Method:\t%s\n", set.AuthMethod)
@@ -225,6 +309,9 @@ func printSettings(ser *settings.Server, set *settings.Settings, auther auth.Aut
 	fmt.Fprintf(w, "\tTLS Cert:\t%s\n", ser.TLSCert)
 	fmt.Fprintf(w, "\tTLS Key:\t%s\n", ser.TLSKey)
 	fmt.Fprintf(w, "\tToken Expiration Time:\t%s\n", ser.TokenExpirationTime)
+	fmt.Fprintf(w, "\tSearch Index Max Age:\t%s\n", ser.SearchIndexMaxAge)
+	fmt.Fprintf(w, "\tFile Watching:\t%s\n", ser.FileWatching)
+	fmt.Fprintf(w, "\tMap Tiles:\t%s\n", ser.MapTiles)
 	fmt.Fprintf(w, "\tExec Enabled:\t%t\n", ser.EnableExec)
 	fmt.Fprintf(w, "\tThumbnails Enabled:\t%t\n", ser.EnableThumbnails)
 	fmt.Fprintf(w, "\tResize Preview:\t%t\n", ser.ResizePreview)
@@ -296,6 +383,12 @@ func getSettings(flags *pflag.FlagSet, set *settings.Settings, ser *settings.Ser
 			ser.BaseURL, err = flags.GetString(flag.Name)
 		case "tokenExpirationTime":
 			ser.TokenExpirationTime, err = flags.GetString(flag.Name)
+		case "searchIndexMaxAge":
+			ser.SearchIndexMaxAge, err = flags.GetString(flag.Name)
+		case "fileWatching":
+			ser.FileWatching, err = flags.GetString(flag.Name)
+		case "mapTiles":
+			ser.MapTiles, err = flags.GetString(flag.Name)
 		case "disableThumbnails":
 			ser.EnableThumbnails, err = flags.GetBool(flag.Name)
 			ser.EnableThumbnails = !ser.EnableThumbnails
@@ -324,6 +417,10 @@ func getSettings(flags *pflag.FlagSet, set *settings.Settings, ser *settings.Ser
 			set.HideLoginButton, err = flags.GetBool(flag.Name)
 		case "createUserDir":
 			set.CreateUserDir, err = flags.GetBool(flag.Name)
+		case "requireAdminTwoFactor":
+			set.RequireAdminTwoFactor, err = flags.GetBool(flag.Name)
+		case "askArchiveFormat":
+			set.AskArchiveFormat, err = flags.GetBool(flag.Name)
 		case "minimumPasswordLength":
 			set.MinimumPasswordLength, err = flags.GetUint(flag.Name)
 		case "shell":

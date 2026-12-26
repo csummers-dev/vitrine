@@ -14,11 +14,11 @@ import (
 	"github.com/golang-jwt/jwt/v5/request"
 	"github.com/tomasen/realip"
 
-	fbAuth "github.com/csummers-dev/vitrine/v3/auth"
-	fberrors "github.com/csummers-dev/vitrine/v3/errors"
-	"github.com/csummers-dev/vitrine/v3/events"
-	"github.com/csummers-dev/vitrine/v3/settings"
-	"github.com/csummers-dev/vitrine/v3/users"
+	fbAuth "github.com/csummers-dev/vitrine/v4/auth"
+	fberrors "github.com/csummers-dev/vitrine/v4/errors"
+	"github.com/csummers-dev/vitrine/v4/events"
+	"github.com/csummers-dev/vitrine/v4/settings"
+	"github.com/csummers-dev/vitrine/v4/users"
 )
 
 const (
@@ -37,6 +37,9 @@ type userInfo struct {
 	DateFormat            bool                       `json:"dateFormat"`
 	Username              string                     `json:"username"`
 	Preferences           map[string]json.RawMessage `json:"preferences"`
+	// TwoFactorSetupRequired: an admin who must set up two-factor
+	// sign-in before admin features work (settings.RequireAdminTwoFactor).
+	TwoFactorSetupRequired bool `json:"twoFactorSetupRequired,omitempty"`
 }
 
 type authToken struct {
@@ -134,6 +137,9 @@ func withAdmin(fn handleFunc) handleFunc {
 		if !d.user.Perm.Admin {
 			return http.StatusForbidden, nil
 		}
+		if adminNeedsTwoFactor(d, d.user) {
+			return http.StatusForbidden, errors.New("admin: two-factor sign-in must be set up first")
+		}
 
 		return fn(w, r, d)
 	})
@@ -161,6 +167,12 @@ func loginHandler(tokenExpireTime time.Duration) handleFunc {
 			return http.StatusForbidden, nil
 		case err != nil:
 			return http.StatusInternalServerError, err
+		}
+
+		// 4.4: a second factor turns this into the first of two steps. The
+		// throttle record stays until the code step succeeds.
+		if twoFactorApplies(d) && d.store.TwoFactor.Enabled(user.ID) {
+			return beginTwoFactorLogin(w, d, user)
 		}
 
 		loginThrottler.succeed(key)
@@ -254,7 +266,24 @@ func renewHandler(tokenExpireTime time.Duration) handleFunc {
 }
 
 func printToken(w http.ResponseWriter, _ *http.Request, d *data, user *users.User, tokenExpirationTime time.Duration) (int, error) {
-	claims := &authToken{
+	claims := tokenClaims(user, tokenExpirationTime)
+	claims.User.TwoFactorSetupRequired = adminNeedsTwoFactor(d, user)
+
+	signed, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(d.settings.Key)
+	if err != nil {
+		return http.StatusInternalServerError, err
+	}
+
+	w.Header().Set("Content-Type", "text/plain")
+	if _, err := w.Write([]byte(signed)); err != nil {
+		return http.StatusInternalServerError, err
+	}
+	return 0, nil
+}
+
+// tokenClaims are the claims of a session token for user.
+func tokenClaims(user *users.User, tokenExpirationTime time.Duration) *authToken {
+	return &authToken{
 		User: userInfo{
 			ID:                    user.ID,
 			ViewMode:              user.ViewMode,
@@ -274,16 +303,19 @@ func printToken(w http.ResponseWriter, _ *http.Request, d *data, user *users.Use
 			Issuer:    "File Browser",
 		},
 	}
+}
 
-	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	signed, err := token.SignedString(d.settings.Key)
-	if err != nil {
-		return http.StatusInternalServerError, err
-	}
+// twoFactorPolicyApplies reports whether "require two-factor for admins"
+// covers this server's sign-ins: password sign-in only, since SSO and proxy
+// set-ups leave second factors to the identity provider.
+func twoFactorPolicyApplies(d *data) bool {
+	return d.settings.AuthMethod == fbAuth.MethodJSONAuth && d.store.TwoFactor != nil
+}
 
-	w.Header().Set("Content-Type", "text/plain")
-	if _, err := w.Write([]byte(signed)); err != nil {
-		return http.StatusInternalServerError, err
-	}
-	return 0, nil
+// adminNeedsTwoFactor reports whether user is an admin who must set up
+// two-factor sign-in before admin features work. They can still sign in,
+// use their files and set it up; only admin endpoints refuse them.
+func adminNeedsTwoFactor(d *data, user *users.User) bool {
+	return d.settings.RequireAdminTwoFactor && user.Perm.Admin &&
+		twoFactorPolicyApplies(d) && !d.store.TwoFactor.Enabled(user.ID)
 }

@@ -2,7 +2,12 @@
   <PreviewShell
     :name="name"
     :info-open="infoOpen"
-    :fade-chrome="isComic || isPdf"
+    :fade-chrome="isComic || (isPdf && !pdfFailed)"
+    :folder="folderLabel"
+    :has-previous="hasPrevious"
+    :has-next="hasNext"
+    @prev="prev"
+    @next="next"
     @close="close"
     @toggle-info="infoOpen = !infoOpen"
     @user-activity="toggleNavigation"
@@ -15,7 +20,9 @@
            can't overlap the text. -->
 
       <!-- PDF: page counter input + zoom controls -->
-      <template v-if="isPdf">
+      <!-- Only once the document has pages: "1 / 0" while it loads (or
+           when it can't be opened) read as a broken counter. -->
+      <template v-if="isPdf && pdfTotalPages > 0 && !pdfFailed">
         <div class="preview-page">
           <input
             type="text"
@@ -157,6 +164,7 @@
             @navigate-next="next"
             @toc="onEpubToc"
             @chapter="onEpubChapter"
+            @progress="onEpubProgress"
             @cover="onEpubCover"
           />
 
@@ -210,9 +218,10 @@
 
           <!-- Video (P3: VideoViewer = framed card + themed video.js skin) -->
           <VideoViewer
+            ref="videoViewer"
             v-else-if="fileStore.req?.type == 'video'"
             :key="videoKey"
-            :source="previewUrl"
+            :source="livePreviewUrl"
             :subtitles="subtitles"
             :options="videoOptions"
             :default-subtitle="defaultSubtitle"
@@ -220,6 +229,7 @@
             :prefer-transcode="preferTranscode"
             :download-url="downloadUrl"
             :direct-url="directUrl"
+            :progress-key="fileStore.req?.path"
             @metadata="onVideoMetadata"
           />
 
@@ -235,6 +245,7 @@
             :page="pdfPage"
             @update:page="(n: number) => (pdfPage = n)"
             @update:total-pages="(n: number) => (pdfTotalPages = n)"
+            @error="pdfFailed = true"
           />
 
           <!-- Text / textImmutable: read-only TextViewer in the new
@@ -290,7 +301,7 @@
               </a>
               <a
                 v-if="!fileStore.req?.isDir"
-                :href="previewUrl"
+                :href="livePreviewUrl"
                 target="_blank"
                 rel="noopener"
                 class="preview-blob__btn preview-blob__btn--ghost"
@@ -655,6 +666,8 @@ import { useTouchDevice } from "@/composables/useTouchDevice";
 import { useAuthStore } from "@/stores/auth";
 import { useFileStore } from "@/stores/file";
 import { useRecents } from "@/composables/useRecents";
+import { mediaKey, useStableMediaUrl } from "@/composables/useStableMediaUrl";
+import { useRootLabel } from "@/composables/useRootLabel";
 import { useEpubProgress } from "@/composables/useEpubProgress";
 import { usePreferences } from "@/composables/usePreferences";
 import ImageEditor from "@/components/files/ImageEditor.vue";
@@ -671,6 +684,7 @@ import { isComic as isComicFile, isExtractable } from "@/utils/archive";
 import { isAudioTaggable } from "@/utils/audio";
 import { fileIcon, fileIconColor } from "@/utils/fileIcon";
 import url from "@/utils/url";
+import { displayOrder } from "@/utils/listingOrder";
 import { throttle } from "lodash-es";
 import { filesize } from "@/utils";
 import dayjs from "dayjs";
@@ -771,6 +785,12 @@ const locationChange = (epubcifi: string | number) => {
     epubProgress.set(fileStore.req.path, epubcifi);
   }
 };
+// 3.3: how far through the book, for the Continue shelf.
+const onEpubProgress = (fraction: number) => {
+  if (isEpub.value && fileStore.req?.path) {
+    epubProgress.setFraction(fileStore.req.path, fraction);
+  }
+};
 const changeSize = (val: number) => {
   size.value = val;
 };
@@ -779,6 +799,7 @@ const changeSize = (val: number) => {
 // The TOC + current chapter come from EpubViewer via @toc / @chapter.
 // The info-rail renders the clickable chapter list; clicks call back
 // into the viewer's exposed goTo(href).
+const videoViewer = ref<{ seekBy: (seconds: number) => void } | null>(null);
 const epubViewer = ref<{
   goTo: (href: string) => void;
   nextPage: () => void;
@@ -878,7 +899,18 @@ const csvError = ref<string>("");
 // Info rail open/close — persisted across navigations so the user's
 // preference sticks. Defaults to true so first-time users see the
 // metadata without having to discover the toggle.
-const infoOpen = useStorage("preview-info-open", true);
+// The details rail's open state is remembered for wide screens; on phones
+// it's a drawer over the file, so it starts closed every time (6.1).
+const infoOpenWide = useStorage("preview-info-open", true);
+const infoOpenPhone = ref(false);
+const infoOpen = computed({
+  get: () =>
+    window.innerWidth < 768 ? infoOpenPhone.value : infoOpenWide.value,
+  set: (v: boolean) => {
+    if (window.innerWidth < 768) infoOpenPhone.value = v;
+    else infoOpenWide.value = v;
+  },
+});
 
 // ── Image zoom state (P2). Persisted so the user's preferred zoom
 // carries between images in a session. Fit-to-screen defaults to true
@@ -1136,9 +1168,17 @@ const onImageSaved = (newName: string) => {
   }
 };
 
-const previewUrl = computed(() => {
+/** The open file's URL with the current token. Only for links and for the video
+ *  and audio viewers, which keep it steady themselves; the rest use
+ *  `previewUrl`, so that a renewed token doesn't make them load again. */
+const livePreviewUrl = computed(() => {
   if (!fileStore.req) return "";
-  if (fileStore.req.type === "image" && !fullSize.value) {
+  // HEIC / HEIF / AVIF: browsers can't (reliably) show the original, so
+  // always use the server's JPEG conversion, even at "full size".
+  if (
+    fileStore.req.type === "image" &&
+    (!fullSize.value || /\.(heic|heif|avif)$/i.test(fileStore.req.name))
+  ) {
     return api.getPreviewURL(fileStore.req, "big");
   }
   // RC-44: EPUBs must carry the auth token like every other media URL.
@@ -1148,6 +1188,7 @@ const previewUrl = computed(() => {
   // through getDownloadURL, which appends authParam().
   return api.getDownloadURL(fileStore.req, true);
 });
+const { url: previewUrl } = useStableMediaUrl(() => livePreviewUrl.value);
 
 // WS7 #4: the audio source with a cache-bust keyed on the file's modified time.
 // After a tag save the raw bytes change but the path is identical, so the
@@ -1155,7 +1196,7 @@ const previewUrl = computed(() => {
 // (fileStore.reload → Files.fetchData) bumps `modified`; folding it into the URL
 // forces AudioViewer to re-fetch + re-parse the new ID3/Vorbis tags + cover.
 const audioSrc = computed(() => {
-  const base = previewUrl.value;
+  const base = livePreviewUrl.value;
   if (!base) return "";
   const k = Date.parse(fileStore.req?.modified ?? "") || 0;
   return `${base}${base.includes("?") ? "&" : "?"}k=${k}`;
@@ -1214,9 +1255,17 @@ const canEditTags = computed(
 );
 const openAudioTags = () => layoutStore.showHover("audio-tags");
 
-const subtitles = computed(() => {
-  if (fileStore.req?.subtitles) return api.getSubtitlesURL(fileStore.req);
-  return [];
+const subtitles = computed<string[]>((old) => {
+  const next =
+    (fileStore.req?.subtitles && api.getSubtitlesURL(fileStore.req)) || [];
+  // The same tracks under a renewed token: leave the player's alone.
+  if (
+    old?.length === next.length &&
+    next.every((u, i) => mediaKey(u) === mediaKey(old[i]))
+  ) {
+    return old;
+  }
+  return next;
 });
 
 // ── Subtitle upload (S5-7) ─────────────────────────────────────────
@@ -1350,7 +1399,7 @@ onMounted(async () => {
   window.addEventListener("keydown", key);
   // Capture phase — see navKey's doc comment (beats video.js slider keys).
   window.addEventListener("keydown", navKey, true);
-  listing.value = fileStore.oldReq?.items ?? null;
+  listing.value = inListingOrder(fileStore.oldReq);
   updatePreview();
 
   // Track the app's resolved theme so the EPUB reader follows it while no
@@ -1431,7 +1480,8 @@ const isTextEntry = (el: HTMLElement | null): boolean => {
 };
 
 /**
- * WS10: ←/→ now turn PAGES (not files) for paginated docs, bound in the CAPTURE
+ * ←/→ do what suits the file: turn pages in a document (WS10), go to the next
+ * or previous file from a picture, skip 5 seconds in a video. Bound in the CAPTURE
  * phase so they beat controls that would swallow the arrows. Physical direction:
  * Left = previous page, Right = next page — always, regardless of the document's
  * reading direction (V2 #29 removed the per-PDF RTL toggle; the comic reader is
@@ -1447,8 +1497,28 @@ const navKey = (event: KeyboardEvent) => {
   if (event.defaultPrevented) return;
   if (isTextEntry(event.target as HTMLElement | null)) return;
   if (isComic.value) return; // ComicViewer owns ←/→
+  // Alt+←/→ is Back / Forward.
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
 
   const isRight = event.key === "ArrowRight";
+  if (fileStore.req?.type === "image") {
+    // Zoomed in, the arrows scroll around the picture.
+    if (imageEditorOpen.value || !fitToScreen.value) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (isRight && hasNext.value) next();
+    else if (!isRight && hasPrevious.value) prev();
+    return;
+  }
+  if (fileStore.req?.type === "video") {
+    // The volume slider and the menus use the arrows themselves.
+    const el = event.target as HTMLElement | null;
+    if (el?.closest?.(".vjs-volume-control, .vjs-menu")) return;
+    event.preventDefault();
+    event.stopPropagation();
+    videoViewer.value?.seekBy(isRight ? 5 : -5);
+    return;
+  }
   if (isPdf.value) {
     event.preventDefault();
     event.stopPropagation();
@@ -1485,6 +1555,16 @@ const key = (event: KeyboardEvent) => {
     close();
   }
 };
+
+/** Next and previous follow the order the folder is shown in. */
+const inListingOrder = (folder: Resource | null) =>
+  folder?.items
+    ? displayOrder(
+        folder.items,
+        folder.sorting,
+        prefs.get<SortCriterion | null>("sort.secondary", null)
+      )
+    : null;
 
 const updatePreview = async () => {
   // The old VideoPlayer/audio player ref-poking lived here to flip
@@ -1530,9 +1610,11 @@ const updatePreview = async () => {
   }
 
   // Image: kick off client-side EXIF extraction (E3). exifr uses a
-  // Range request internally so we don't download the full image.
-  if (fileStore.req?.type === "image" && previewUrl.value) {
-    void loadImageExif(previewUrl.value);
+  // Range request internally so we don't download the full image. It reads
+  // the original, not the picture on screen: that's a server-made JPEG for
+  // HEIC/AVIF (and a resize otherwise), which carries no EXIF.
+  if (fileStore.req?.type === "image") {
+    void loadImageExif(api.getDownloadURL(fileStore.req, true));
   }
 
   // EPUB: resume at the saved per-book position (S5-6). Set BEFORE the
@@ -1546,9 +1628,9 @@ const updatePreview = async () => {
     try {
       const path = url.removeLastDir(route.path);
       const res = await api.fetch(path);
-      listing.value = res.items;
-    } catch (e: any) {
-      $showError(e);
+      listing.value = inListingOrder(res);
+    } catch (e) {
+      $showError(e instanceof Error ? e : String(e));
     }
   }
 
@@ -1597,6 +1679,25 @@ const toggleNavigation = throttle(function () {
 // as a no-op `.value` read until the auto-fade is either wired into
 // the new shell or formally removed.
 void showNav.value;
+
+// A PDF that won't open shows its fallback; the header stays put then
+// instead of fading like it does over a page being read.
+const pdfFailed = ref(false);
+watch(
+  () => route.path,
+  () => (pdfFailed.value = false)
+);
+
+// The folder the file is in: the preview header's Back label (6.1).
+const { rootLabel: previewRootLabel } = useRootLabel();
+const folderLabel = computed(() => {
+  const dir = decodeURIComponent(url.removeLastDir(route.path)).replace(
+    /^\/files\/?/,
+    ""
+  );
+  const last = dir.split("/").filter(Boolean).pop();
+  return last || previewRootLabel.value || "My files";
+});
 
 const close = () => {
   const uri = url.removeLastDir(route.path) + "/";
@@ -1658,7 +1759,7 @@ const { lengthY } = useSwipe(stageEl, {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--color-accent, #6e72d9);
+  color: var(--color-accent-ink);
 }
 
 .preview-spin {
@@ -1688,9 +1789,9 @@ const { lengthY } = useSwipe(stageEl, {
 .preview-blob__icon {
   width: 64px;
   height: 64px;
-  border-radius: 14px;
-  background: var(--color-elevated, #f4f4f5);
-  color: var(--color-ink-3, #a1a1aa);
+  border-radius: var(--radius-lg);
+  background: var(--color-elevated);
+  color: var(--color-ink-3);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1710,12 +1811,12 @@ html.dark .preview-blob__icon--zip {
 .preview-blob__title {
   font-size: 16px;
   font-weight: 600;
-  color: var(--color-ink-1, #18181b);
+  color: var(--color-ink-1);
 }
 
 .preview-blob__hint {
   font-size: 13px;
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
 }
 
 .preview-blob__actions {
@@ -1730,7 +1831,7 @@ html.dark .preview-blob__icon--zip {
   gap: 6px;
   height: 32px;
   padding: 0 14px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   font: inherit;
   font-size: 13px;
   font-weight: 500;
@@ -1743,30 +1844,30 @@ html.dark .preview-blob__icon--zip {
 
 .preview-blob__btn--primary {
   background: var(--accent-gradient);
-  border: 1px solid var(--color-accent, #6e72d9);
-  color: white;
+  border: 1px solid var(--color-accent);
+  color: var(--color-on-accent);
 }
 .preview-blob__btn--primary:hover {
   background: var(--accent-gradient-strong);
 }
 
 .preview-blob__btn--ghost {
-  background: var(--color-surface, #fff);
-  border: 1px solid var(--color-line, #ececec);
-  color: var(--color-ink-2, #52525b);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  color: var(--color-ink-2);
 }
 .preview-blob__btn--ghost:hover {
-  background: var(--color-elevated, #f4f4f5);
-  color: var(--color-ink-1, #18181b);
+  background: var(--color-elevated);
+  color: var(--color-ink-1);
 }
 
 /* ── PDF page counter (E4) ─────────────────────────────────────── */
 .preview-page {
   height: 28px;
   padding: 0 8px;
-  border-radius: 6px;
-  border: 1px solid var(--color-line, #ececec);
-  background: var(--color-surface, #fff);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-line);
+  background: var(--color-surface);
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1779,26 +1880,26 @@ html.dark .preview-blob__icon--zip {
   font: inherit;
   font-size: 12px;
   text-align: center;
-  color: var(--color-ink-1, #18181b);
+  color: var(--color-ink-1);
   outline: none;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
 }
 .preview-page__input:focus-visible {
-  outline: 2px solid var(--color-accent-ring, rgba(110, 114, 217, 0.3));
+  outline: 2px solid var(--color-accent-ring);
   outline-offset: 1px;
 }
 .preview-page__sep {
   font-size: 12px;
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
 }
 
 /* ── Zoom + fit toolbar controls (P2 — image) ───────────────────── */
 .preview-zoom {
   height: 28px;
   padding: 0 4px;
-  border-radius: 6px;
-  border: 1px solid var(--color-line, #ececec);
-  background: var(--color-surface, #fff);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-line);
+  background: var(--color-surface);
   display: inline-flex;
   align-items: center;
   gap: 2px;
@@ -1808,8 +1909,8 @@ html.dark .preview-blob__icon--zip {
   height: 24px;
   border: 0;
   background: transparent;
-  border-radius: 4px;
-  color: var(--color-ink-2, #52525b);
+  border-radius: var(--radius-xs);
+  color: var(--color-ink-2);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1819,8 +1920,8 @@ html.dark .preview-blob__icon--zip {
     color var(--dur-base) ease;
 }
 .preview-zoom__btn:hover:not(:disabled) {
-  background: var(--color-hover, rgba(24, 24, 27, 0.045));
-  color: var(--color-ink-1, #18181b);
+  background: var(--color-hover);
+  color: var(--color-ink-1);
 }
 .preview-zoom__btn:disabled {
   opacity: 0.4;
@@ -1828,7 +1929,7 @@ html.dark .preview-blob__icon--zip {
 }
 .preview-zoom__value {
   font-size: 11.5px;
-  color: var(--color-ink-2, #52525b);
+  color: var(--color-ink-2);
   padding: 0 6px;
   min-width: 44px;
   text-align: center;
@@ -1838,10 +1939,10 @@ html.dark .preview-blob__icon--zip {
 .preview-fit__btn {
   width: 28px;
   height: 28px;
-  border-radius: 6px;
-  border: 1px solid var(--color-line, #ececec);
-  background: var(--color-surface, #fff);
-  color: var(--color-ink-2, #52525b);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-line);
+  background: var(--color-surface);
+  color: var(--color-ink-2);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1852,12 +1953,12 @@ html.dark .preview-blob__icon--zip {
     border-color var(--dur-base) ease;
 }
 .preview-fit__btn:hover {
-  background: var(--color-elevated, #f4f4f5);
-  color: var(--color-ink-1, #18181b);
+  background: var(--color-elevated);
+  color: var(--color-ink-1);
 }
 .preview-fit__btn.is-active {
-  background: var(--color-selected, rgba(110, 114, 217, 0.08));
-  color: var(--color-accent, #6e72d9);
+  background: var(--color-selected);
+  color: var(--color-accent-ink);
   border-color: transparent;
 }
 
@@ -1871,10 +1972,10 @@ html.dark .preview-blob__icon--zip {
 .preview-toolbar-format__btn {
   height: 28px;
   padding: 0 10px;
-  border-radius: 6px;
-  border: 1px solid var(--color-line, #ececec);
-  background: var(--color-surface, #fff);
-  color: var(--color-ink-2, #52525b);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-line);
+  background: var(--color-surface);
+  color: var(--color-ink-2);
   font: inherit;
   font-size: 12px;
   font-weight: 500;
@@ -1889,11 +1990,11 @@ html.dark .preview-blob__icon--zip {
     border-color var(--dur-base) ease;
 }
 .preview-toolbar-format__btn:hover {
-  background: var(--color-elevated, #f4f4f5);
-  color: var(--color-ink-1, #18181b);
+  background: var(--color-elevated);
+  color: var(--color-ink-1);
 }
 .preview-toolbar-format__btn:focus-visible {
-  outline: 2px solid var(--color-accent-ring, rgba(110, 114, 217, 0.3));
+  outline: 2px solid var(--color-accent-ring);
   outline-offset: 1px;
 }
 /* When the label is hidden at narrow widths, shrink to icon-only square
@@ -1918,13 +2019,11 @@ html.dark .preview-blob__icon--zip {
 .preview-info__artwork {
   width: 100%;
   aspect-ratio: 1 / 1;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   overflow: hidden;
   margin-bottom: 12px;
-  background: var(--color-elevated, #f4f4f5);
-  box-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.06),
-    0 8px 24px -12px rgba(0, 0, 0, 0.18);
+  background: var(--color-elevated);
+  box-shadow: var(--shadow-2);
 }
 .preview-info__artwork img {
   width: 100%;
@@ -1933,10 +2032,8 @@ html.dark .preview-blob__icon--zip {
   display: block;
 }
 html.dark .preview-info__artwork {
-  background: var(--color-canvas-2, #232327);
-  box-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.25),
-    0 8px 24px -12px rgba(0, 0, 0, 0.5);
+  background: var(--color-panel);
+  box-shadow: var(--shadow-2);
 }
 
 /* ── EPUB cover art ──────────────────────────────────────────────────
@@ -1954,10 +2051,10 @@ html.dark .preview-info__artwork {
   margin: 0 auto 16px;
   height: 32px;
   padding: 0 14px;
-  border-radius: 999px;
-  border: 1px solid var(--color-line, #ececec);
-  background: var(--color-surface, #fff);
-  color: var(--color-ink-2, #52525b);
+  border-radius: var(--radius-full);
+  border: 1px solid var(--color-line);
+  background: var(--color-surface);
+  color: var(--color-ink-2);
   font: inherit;
   font-size: 12.5px;
   font-weight: 500;
@@ -1968,13 +2065,13 @@ html.dark .preview-info__artwork {
     border-color var(--dur-base) ease;
 }
 .preview-epub-theme-btn:hover {
-  background: var(--color-elevated, #f4f4f5);
-  color: var(--color-ink-1, #18181b);
+  background: var(--color-elevated);
+  color: var(--color-ink-1);
 }
 .preview-epub-theme-btn.is-active {
-  background: var(--color-selected, rgba(110, 114, 217, 0.08));
+  background: var(--color-selected);
   border-color: transparent;
-  color: var(--color-accent-ink, #6e72d9);
+  color: var(--color-accent-ink);
 }
 
 /* 2.1 #3: text-view controls in the details rail — full-width stacked buttons
@@ -1992,10 +2089,10 @@ html.dark .preview-info__artwork {
   width: 100%;
   height: 34px;
   padding: 0 12px;
-  border-radius: 8px;
-  border: 1px solid var(--color-line, #ececec);
-  background: var(--color-surface, #fff);
-  color: var(--color-ink-1, #18181b);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-line);
+  background: var(--color-surface);
+  color: var(--color-ink-1);
   font: inherit;
   font-size: 12.5px;
   font-weight: 500;
@@ -2005,10 +2102,10 @@ html.dark .preview-info__artwork {
     border-color var(--dur-base) ease;
 }
 .preview-text-btn:hover {
-  background: var(--color-elevated, #f4f4f5);
+  background: var(--color-elevated);
 }
 .preview-text-btn.is-active {
-  background: var(--color-selected, rgba(110, 114, 217, 0.08));
+  background: var(--color-selected);
   border-color: transparent;
 }
 
@@ -2022,9 +2119,9 @@ html.dark .preview-info__artwork {
   max-height: 240px;
   width: auto;
   height: auto;
-  border-radius: 8px;
-  box-shadow: 0 8px 24px -10px rgba(0, 0, 0, 0.4);
-  background: var(--color-elevated, #f4f4f5);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-2);
+  background: var(--color-elevated);
 }
 
 /* ── EPUB chapter list (S5-5) ────────────────────────────────────────
@@ -2050,11 +2147,11 @@ html.dark .preview-info__artwork {
   text-align: left;
   border: 0;
   background: transparent;
-  color: var(--color-ink-2, #52525b);
+  color: var(--color-ink-2);
   font-size: 12.5px;
   line-height: 1.4;
   padding: 6px 8px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
   white-space: nowrap;
   overflow: hidden;
@@ -2064,16 +2161,16 @@ html.dark .preview-info__artwork {
     color var(--dur-base) ease;
 }
 .preview-epub-toc__item:hover {
-  background: var(--color-hover, rgba(24, 24, 27, 0.045));
-  color: var(--color-ink-1, #18181b);
+  background: var(--color-hover);
+  color: var(--color-ink-1);
 }
 .preview-epub-toc__item.is-active {
-  background: var(--color-accent-soft, rgba(110, 114, 217, 0.1));
-  color: var(--color-accent, #6e72d9);
+  background: var(--color-accent-soft);
+  color: var(--color-accent-ink);
   font-weight: 600;
 }
 .preview-epub-toc__item:focus-visible {
-  outline: 2px solid var(--color-accent-ring, rgba(110, 114, 217, 0.3));
+  outline: 2px solid var(--color-accent-ring);
   outline-offset: -2px;
 }
 </style>

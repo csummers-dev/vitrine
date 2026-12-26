@@ -7,13 +7,14 @@ import (
 
 	"github.com/tomasen/realip"
 
-	"github.com/csummers-dev/vitrine/v3/rules"
-	"github.com/csummers-dev/vitrine/v3/runner"
-	"github.com/csummers-dev/vitrine/v3/settings"
-	"github.com/csummers-dev/vitrine/v3/storage"
-	"github.com/csummers-dev/vitrine/v3/tags"
-	"github.com/csummers-dev/vitrine/v3/trash"
-	"github.com/csummers-dev/vitrine/v3/users"
+	"github.com/csummers-dev/vitrine/v4/rules"
+	"github.com/csummers-dev/vitrine/v4/runner"
+	"github.com/csummers-dev/vitrine/v4/settings"
+	"github.com/csummers-dev/vitrine/v4/share"
+	"github.com/csummers-dev/vitrine/v4/storage"
+	"github.com/csummers-dev/vitrine/v4/tags"
+	"github.com/csummers-dev/vitrine/v4/trash"
+	"github.com/csummers-dev/vitrine/v4/users"
 )
 
 type handleFunc func(w http.ResponseWriter, r *http.Request, d *data) (int, error)
@@ -27,6 +28,8 @@ type data struct {
 	trashStore *trash.Store // optional; nil makes every delete permanent (503 on /api/trash)
 	user       *users.User
 	raw        interface{}
+	// shareLink is the public share being served (public handlers only).
+	shareLink *share.Link
 }
 
 // Check implements rules.Checker.
@@ -80,11 +83,14 @@ func handle(fn handleFunc, prefix string, store *storage.Storage, tagsStore *tag
 		if status != 0 {
 			txt := http.StatusText(status)
 			// Surface the handler's specific message for client-correctable
-			// errors (bad request, conflict) so the UI shows what's actually
+			// errors (bad request, conflict, a refused archive, not enough
+			// space to extract) so the UI shows what's actually
 			// wrong — e.g. WHICH name already exists on a move/copy — instead of
 			// a bare "409 Conflict". Other statuses keep the generic text so
 			// internal error detail never leaks.
-			if (status == http.StatusBadRequest || status == http.StatusConflict) &&
+			if (status == http.StatusBadRequest || status == http.StatusConflict ||
+				status == http.StatusUnprocessableEntity ||
+				status == http.StatusInsufficientStorage) &&
 				err != nil {
 				txt += " (" + err.Error() + ")"
 			}

@@ -9,7 +9,7 @@ import (
 
 	"github.com/spf13/afero"
 
-	"github.com/csummers-dev/vitrine/v3/rules"
+	"github.com/csummers-dev/vitrine/v4/rules"
 )
 
 type searchOptions struct {
@@ -34,9 +34,9 @@ func NewMatcher(query string) *Matcher {
 
 // Match reports whether the file at fullPath (with base name `name`) satisfies
 // the query: type/extension conditions form an OR-set that must hit at least
-// once when any are present, and — when search terms are present — the name must
-// contain at least one term (case-folded unless `case:sensitive`). A query with
-// neither conditions nor terms matches everything.
+// once when any are present, and the name must contain every search term, in any
+// order (case-folded unless `case:sensitive`). A query with neither conditions
+// nor terms matches everything.
 func (m *Matcher) Match(fullPath, name string) bool {
 	o := m.opts
 	if len(o.Conditions) > 0 {
@@ -51,18 +51,15 @@ func (m *Matcher) Match(fullPath, name string) bool {
 			return false
 		}
 	}
-	if len(o.Terms) > 0 {
-		for _, term := range o.Terms {
-			n, t := name, term
-			if !o.CaseSensitive {
-				n = strings.ToLower(n)
-				t = strings.ToLower(t)
-			}
-			if strings.Contains(n, t) {
-				return true
-			}
+	for _, term := range o.Terms {
+		n, t := name, term
+		if !o.CaseSensitive {
+			n = strings.ToLower(n)
+			t = strings.ToLower(t)
 		}
-		return false
+		if !strings.Contains(n, t) {
+			return false
+		}
 	}
 	return true
 }

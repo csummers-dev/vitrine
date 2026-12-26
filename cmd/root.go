@@ -23,62 +23,67 @@ import (
 	"github.com/spf13/viper"
 	lumberjack "gopkg.in/natefinch/lumberjack.v2"
 
-	"github.com/csummers-dev/vitrine/v3/audit"
-	"github.com/csummers-dev/vitrine/v3/auth"
-	"github.com/csummers-dev/vitrine/v3/diskcache"
-	"github.com/csummers-dev/vitrine/v3/events"
-	"github.com/csummers-dev/vitrine/v3/frontend"
-	fbhttp "github.com/csummers-dev/vitrine/v3/http"
-	"github.com/csummers-dev/vitrine/v3/img"
-	"github.com/csummers-dev/vitrine/v3/jobstore"
-	"github.com/csummers-dev/vitrine/v3/settings"
-	"github.com/csummers-dev/vitrine/v3/storage"
-	"github.com/csummers-dev/vitrine/v3/tags"
-	"github.com/csummers-dev/vitrine/v3/trash"
-	"github.com/csummers-dev/vitrine/v3/users"
-	"github.com/csummers-dev/vitrine/v3/webhooks"
+	"github.com/csummers-dev/vitrine/v4/audit"
+	"github.com/csummers-dev/vitrine/v4/auth"
+	"github.com/csummers-dev/vitrine/v4/diskcache"
+	"github.com/csummers-dev/vitrine/v4/dupes"
+	"github.com/csummers-dev/vitrine/v4/events"
+	"github.com/csummers-dev/vitrine/v4/frontend"
+	"github.com/csummers-dev/vitrine/v4/fswatch"
+	fbhttp "github.com/csummers-dev/vitrine/v4/http"
+	"github.com/csummers-dev/vitrine/v4/img"
+	"github.com/csummers-dev/vitrine/v4/jobstore"
+	"github.com/csummers-dev/vitrine/v4/settings"
+	"github.com/csummers-dev/vitrine/v4/storage"
+	"github.com/csummers-dev/vitrine/v4/tags"
+	"github.com/csummers-dev/vitrine/v4/trash"
+	"github.com/csummers-dev/vitrine/v4/twofactor"
+	"github.com/csummers-dev/vitrine/v4/users"
+	"github.com/csummers-dev/vitrine/v4/webhooks"
 )
 
-var (
-	flagNamesMigrations = map[string]string{
-		"file-mode":                        "fileMode",
-		"dir-mode":                         "dirMode",
-		"hide-login-button":                "hideLoginButton",
-		"create-user-dir":                  "createUserDir",
-		"minimum-password-length":          "minimumPasswordLength",
-		"socket-perm":                      "socketPerm",
-		"disable-thumbnails":               "disableThumbnails",
-		"disable-preview-resize":           "disablePreviewResize",
-		"disable-exec":                     "disableExec",
-		"disable-type-detection-by-header": "disableTypeDetectionByHeader",
-		"img-processors":                   "imageProcessors",
-		"cache-dir":                        "cacheDir",
-		"redis-cache-url":                  "redisCacheUrl",
-		"token-expiration-time":            "tokenExpirationTime",
-		"baseurl":                          "baseURL",
+// removedFlags maps flag names that were deprecated in 3.x and removed in
+// 4.0 to their replacements, so a stale flag fails with a helpful message
+// instead of cobra's bare "unknown flag".
+var removedFlags = map[string]string{
+	"file-mode":                        "fileMode",
+	"dir-mode":                         "dirMode",
+	"hide-login-button":                "hideLoginButton",
+	"create-user-dir":                  "createUserDir",
+	"minimum-password-length":          "minimumPasswordLength",
+	"socket-perm":                      "socketPerm",
+	"disable-thumbnails":               "disableThumbnails",
+	"disable-preview-resize":           "disablePreviewResize",
+	"disable-exec":                     "disableExec",
+	"disable-type-detection-by-header": "disableTypeDetectionByHeader",
+	"img-processors":                   "imageProcessors",
+	"cache-dir":                        "cacheDir",
+	"redis-cache-url":                  "redisCacheUrl",
+	"token-expiration-time":            "tokenExpirationTime",
+	"baseurl":                          "baseURL",
+}
+
+// removedFlagError rewrites cobra's "unknown flag: --x" for a flag removed in
+// 4.0 into a message naming its replacement. Other errors pass through.
+func removedFlagError(_ *cobra.Command, err error) error {
+	const prefix = "unknown flag: --"
+	msg := err.Error()
+	if !strings.HasPrefix(msg, prefix) {
+		return err
 	}
-
-	warnedFlags = map[string]bool{}
-)
-
-// TODO(remove): remove after July 2026.
-func migrateFlagNames(_ *pflag.FlagSet, name string) pflag.NormalizedName {
-	if newName, ok := flagNamesMigrations[name]; ok {
-
-		if !warnedFlags[name] {
-			warnedFlags[name] = true
-			log.Printf("DEPRECATION NOTICE: Flag --%s has been deprecated, use --%s instead\n", name, newName)
-		}
-
-		name = newName
+	name := strings.TrimPrefix(msg, prefix)
+	if i := strings.IndexAny(name, "= "); i >= 0 {
+		name = name[:i]
 	}
-
-	return pflag.NormalizedName(name)
+	if repl, ok := removedFlags[name]; ok {
+		return fmt.Errorf("flag --%s was removed in vitrine 4.0; use --%s instead", name, repl)
+	}
+	return err
 }
 
 func init() {
 	rootCmd.SilenceUsage = true
-	rootCmd.SetGlobalNormalizationFunc(migrateFlagNames)
+	rootCmd.SetFlagErrorFunc(removedFlagError)
 
 	cobra.MousetrapHelpText = ""
 
@@ -113,6 +118,9 @@ func addServerFlags(flags *pflag.FlagSet) {
 	flags.String("socket", "", "socket to listen to (cannot be used with address, port, cert nor key flags)")
 	flags.StringP("baseURL", "b", "", "base url")
 	flags.String("tokenExpirationTime", "2h", "user session timeout")
+	flags.String("fileWatching", "auto", "detect file changes made outside vitrine: auto (OS notifications, falling back to polling), poll (check folders every minute; use for network mounts) or off")
+	flags.String("mapTiles", "", "tile source for the photo map, off when empty: a URL template with {z}, {x} and {y}, or \"osm\" for OpenStreetMap's public tiles; vitrine fetches and caches the tiles itself")
+	flags.String("searchIndexMaxAge", "10m", "rebuild a search index in the background once it is older than this, to pick up changes made outside vitrine (0 disables)")
 	flags.Bool("disableThumbnails", false, "disable image thumbnails")
 	flags.Bool("disablePreviewResize", false, "disable resize of image previews")
 	flags.Bool("disableExec", true, "disables Command Runner feature")
@@ -123,6 +131,9 @@ func addServerFlags(flags *pflag.FlagSet) {
 	// `--unzipEnabled=false`; the UI exposes no toggle so end-users can't
 	// disable it themselves.
 	flags.Bool("unzipEnabled", true, "enable zip file extraction")
+	flags.Float64("extractMaxRatio", settings.DefaultExtractMaxRatio, "largest uncompressed-to-compressed ratio an extracted archive (and each zip entry) may have; 0 turns the check off")
+	flags.Uint64("extractFreeSpaceMargin", settings.DefaultExtractFreeSpaceMargin, "bytes to keep free on the destination disk when extracting an archive")
+	flags.Uint64("maxUncompressedFileSize", 0, "optional cap on the size of one extracted file, in bytes (0: none)")
 }
 
 var rootCmd = &cobra.Command{
@@ -248,6 +259,19 @@ user created with the credentials from options "username" and "password".`,
 		unsubscribeWebhooks := webhookDispatcher.Attach(events.Subscribe)
 		defer unsubscribeWebhooks()
 		log.Println("Webhooks store: " + webhooksPath)
+		defer webhookDispatcher.Stop()
+
+		// Two-factor login (4.0 Phase 4.4): TOTP secrets are encrypted with
+		// a key kept beside the database, not inside it.
+		twoFactorKeyPath := dbBase + "-2fa.key"
+		twoFactorKey, err := twofactor.LoadOrCreateKey(twoFactorKeyPath)
+		if err != nil {
+			return fmt.Errorf("two-factor key: %w", err)
+		}
+		if err := fbhttp.SetTwoFactorKey(twoFactorKey); err != nil {
+			return fmt.Errorf("two-factor key: %w", err)
+		}
+		log.Println("Two-factor key: " + twoFactorKeyPath)
 
 		// Trash index (2.4.0 Stage 2). Sibling bolt DB; the .trash payload
 		// dirs live inside the served tree (per volume), this DB only maps
@@ -271,6 +295,19 @@ user created with the credentials from options "username" and "password".`,
 		defer jobStore.Close()
 		log.Println("Jobs store: " + jobsPath)
 
+		// Duplicate-finder hash cache (4.0 Phase 5.2). Sibling bolt DB, so
+		// re-scans of an unchanged library read almost nothing.
+		hashesPath := dbBase + "-hashes.db"
+		hashStore, err := dupes.OpenHashStore(hashesPath)
+		if err != nil {
+			return fmt.Errorf("dupes: open hash store: %w", err)
+		}
+		defer hashStore.Close()
+		unsubscribeHashes := hashStore.Attach(events.Subscribe)
+		defer unsubscribeHashes()
+		fbhttp.SetDupeHashStore(hashStore)
+		log.Println("Hash cache: " + hashesPath)
+
 		server, err := getServerSettings(v, st.Storage)
 		if err != nil {
 			return err
@@ -282,6 +319,36 @@ user created with the credentials from options "username" and "password".`,
 			return err
 		}
 		server.Root = root
+
+		// File watcher (4.0 Phase 2): notices changes made outside vitrine
+		// (downloaders, SMB, the host shell) and publishes them on the events
+		// bus as events.FilesChanged, so search, folder sizes and open
+		// browsers stay current. Arms in the background.
+		watchMode, err := fswatch.ParseMode(server.FileWatching)
+		if err != nil {
+			return err
+		}
+		watcher, err := fswatch.New(fswatch.Options{
+			Root:       server.Root,
+			Mode:       watchMode,
+			NewBackend: fswatch.NewFsnotifyBackend,
+			OnChange:   newWatchPublisher(st.Users, server.Root).OnChange,
+			Logf:       log.Printf,
+			// The disk cache can live inside the served folder (a Docker
+			// volume under /srv, say); its churn isn't a user's change.
+			Skip: fswatch.SkipUnder(server.Root, cacheDir),
+		})
+		if err != nil {
+			return err
+		}
+		watcher.Start()
+		defer watcher.Close()
+		log.Printf("File watching: %s", watchMode)
+		// Global Settings shows when the OS watch limit forced polling.
+		fbhttp.SetWatchStatus(func() fbhttp.WatchStatus {
+			ws := watcher.Status()
+			return fbhttp.WatchStatus{Mode: string(ws.Mode), Polling: ws.Polling, LimitHit: ws.LimitHit}
+		})
 
 		// Age-based trash auto-purge (settings.TrashRetentionDays; 0 = off).
 		// Runs at startup and every 6h; the setting is re-read each tick so an
@@ -363,6 +430,9 @@ user created with the credentials from options "username" and "password".`,
 			Handler:           handler,
 			ReadHeaderTimeout: 60 * time.Second,
 		}
+		// Live-update streams never go idle; end them so Shutdown can finish.
+		srv.RegisterOnShutdown(fbhttp.ShutdownStreams)
+		srv.RegisterOnShutdown(fbhttp.ShutdownShareCounter)
 
 		go func() {
 			if err := srv.Serve(listener); !errors.Is(err, http.ErrServerClosed) {
@@ -395,7 +465,15 @@ user created with the credentials from options "username" and "password".`,
 	}, storeOptions{allowsNoDatabase: true}),
 }
 
+// errRemovedBaseURLEnv is returned when the 3.x-era VITRINE_BASEURL variable
+// is still set: silently ignoring it would serve the app at the wrong path.
+var errRemovedBaseURLEnv = errors.New("environment variable VITRINE_BASEURL was removed in vitrine 4.0; rename it to VITRINE_BASE_URL")
+
 func getServerSettings(v *viper.Viper, st *storage.Storage) (*settings.Server, error) {
+	if os.Getenv("VITRINE_BASEURL") != "" && os.Getenv("VITRINE_BASE_URL") == "" {
+		return nil, errRemovedBaseURLEnv
+	}
+
 	server, err := st.Settings.GetServer()
 	if err != nil {
 		return nil, err
@@ -439,14 +517,22 @@ func getServerSettings(v *viper.Viper, st *storage.Storage) (*settings.Server, e
 
 	if v.IsSet("baseURL") {
 		server.BaseURL = v.GetString("baseURL")
-		// TODO(remove): remove after July 2026.
-	} else if v := os.Getenv("VITRINE_BASEURL"); v != "" {
-		log.Println("DEPRECATION NOTICE: Environment variable VITRINE_BASEURL has been deprecated, use VITRINE_BASE_URL instead")
-		server.BaseURL = v
 	}
 
 	if v.IsSet("tokenExpirationTime") {
 		server.TokenExpirationTime = v.GetString("tokenExpirationTime")
+	}
+
+	if v.IsSet("searchIndexMaxAge") {
+		server.SearchIndexMaxAge = v.GetString("searchIndexMaxAge")
+	}
+
+	if v.IsSet("fileWatching") {
+		server.FileWatching = v.GetString("fileWatching")
+	}
+
+	if v.IsSet("mapTiles") {
+		server.MapTiles = v.GetString("mapTiles")
 	}
 
 	if v.IsSet("disableThumbnails") {
@@ -483,10 +569,10 @@ func getServerSettings(v *viper.Viper, st *storage.Storage) (*settings.Server, e
 		server.UnzipEnabled = true
 	}
 
+	// Extraction limits (4.0): free space and ratio guard extraction; the
+	// absolute caps are optional and 0 (off) unless set.
 	if v.IsSet("maxZipFileSize") {
 		server.MaxZipFileSize = v.GetInt64("maxZipFileSize")
-	} else if server.MaxZipFileSize == 0 {
-		server.MaxZipFileSize = settings.DefaultMaxZipFileSize
 	}
 
 	if v.IsSet("maxZipFileEntries") {
@@ -497,20 +583,32 @@ func getServerSettings(v *viper.Viper, st *storage.Storage) (*settings.Server, e
 
 	if v.IsSet("maxTotalUncompressedSize") {
 		server.MaxTotalUncompressedSize = v.GetUint64("maxTotalUncompressedSize")
-	} else if server.MaxTotalUncompressedSize == 0 {
-		server.MaxTotalUncompressedSize = settings.DefaultMaxTotalUncompressedSize
-	}
-
-	if v.IsSet("maxUncompressedSizeRate") {
-		server.MaxUncompressedSizeRate = v.GetFloat64("maxUncompressedSizeRate")
-	} else if server.MaxUncompressedSizeRate == 0 {
-		server.MaxUncompressedSizeRate = settings.DefaultMaxUncompressedSizeRate
 	}
 
 	if v.IsSet("maxUncompressedFileSize") {
 		server.MaxUncompressedFileSize = v.GetUint64("maxUncompressedFileSize")
-	} else if server.MaxUncompressedFileSize == 0 {
-		server.MaxUncompressedFileSize = settings.DefaultMaxUncompressedFileSize
+	}
+
+	if v.IsSet("maxUncompressedSizeRate") {
+		server.MaxUncompressedSizeRate = v.GetFloat64("maxUncompressedSizeRate")
+	}
+
+	switch {
+	case v.IsSet("extractMaxRatio"):
+		server.ExtractMaxRatio = v.GetFloat64("extractMaxRatio")
+	case server.ExtractMaxRatio == 0:
+		server.ExtractMaxRatio = settings.DefaultExtractMaxRatio
+		// A 3.x ratio someone changed carries over: it was compressed
+		// divided by uncompressed, so 0.01 meant 100:1.
+		if r := server.MaxUncompressedSizeRate; r > 0 && r != 0.01 {
+			server.ExtractMaxRatio = 1 / r
+		}
+	}
+
+	if v.IsSet("extractFreeSpaceMargin") {
+		server.ExtractFreeSpaceMargin = v.GetUint64("extractFreeSpaceMargin")
+	} else if server.ExtractFreeSpaceMargin == 0 {
+		server.ExtractFreeSpaceMargin = settings.DefaultExtractFreeSpaceMargin
 	}
 
 	if isAddrSet && isSocketSet {
@@ -615,6 +713,9 @@ func quickSetup(v *viper.Viper, s *storage.Storage) error {
 		Address:               v.GetString("address"),
 		Root:                  v.GetString("root"),
 		TokenExpirationTime:   v.GetString("tokenExpirationTime"),
+		SearchIndexMaxAge:     v.GetString("searchIndexMaxAge"),
+		FileWatching:          v.GetString("fileWatching"),
+		MapTiles:              v.GetString("mapTiles"),
 		EnableThumbnails:      !v.GetBool("disableThumbnails"),
 		ResizePreview:         !v.GetBool("disablePreviewResize"),
 		EnableExec:            !v.GetBool("disableExec"),
@@ -623,12 +724,10 @@ func quickSetup(v *viper.Viper, s *storage.Storage) error {
 		// Upstream PR used `v.GetBool("UnzipEnabled")` (TitleCase) — viper
 		// normalizes keys lowercase, so that always returned false at
 		// quickSetup time. Use the lowercase form like every sibling key.
-		UnzipEnabled:             v.GetBool("unzipEnabled"),
-		MaxZipFileSize:           settings.DefaultMaxZipFileSize,
-		MaxZipFileEntries:        settings.DefaultMaxZipFileEntries,
-		MaxTotalUncompressedSize: settings.DefaultMaxTotalUncompressedSize,
-		MaxUncompressedSizeRate:  settings.DefaultMaxUncompressedSizeRate,
-		MaxUncompressedFileSize:  settings.DefaultMaxUncompressedFileSize,
+		UnzipEnabled:           v.GetBool("unzipEnabled"),
+		MaxZipFileEntries:      settings.DefaultMaxZipFileEntries,
+		ExtractMaxRatio:        settings.DefaultExtractMaxRatio,
+		ExtractFreeSpaceMargin: settings.DefaultExtractFreeSpaceMargin,
 	}
 
 	err = s.Settings.SaveServer(ser)

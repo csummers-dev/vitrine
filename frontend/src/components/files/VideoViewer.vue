@@ -37,12 +37,36 @@
     <div v-else class="video-viewer__frame">
       <VideoPlayer
         ref="player"
-        :key="effectiveSource"
+        :key="mediaKey(effectiveSource)"
         :source="effectiveSource"
         :subtitles="subtitles"
         :options="options"
         :default-subtitle="defaultSubtitle"
       />
+      <!-- 3.4: shown after auto-resuming a partly watched video. -->
+      <div
+        v-if="resumedFrom > 0"
+        class="video-viewer__resume"
+        role="status"
+        data-testid="video-resume"
+      >
+        <span>Resumed at {{ resumedLabel }}</span>
+        <button
+          type="button"
+          class="video-viewer__resume-btn"
+          @click="startOver"
+        >
+          Start over
+        </button>
+        <button
+          type="button"
+          class="video-viewer__resume-close"
+          aria-label="Dismiss"
+          @click="resumedFrom = 0"
+        >
+          <Icon name="x" :size="12" />
+        </button>
+      </div>
       <!-- Shown while the server prepares a transcoded stream (this format
            can't be decoded natively). A remux is near-instant; a full
            re-encode of a long/HEVC file takes minutes — the elapsed timer
@@ -68,6 +92,12 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import VideoPlayer from "@/components/files/VideoPlayer.vue";
 import Icon from "@/components/Icon.vue";
 import { transcodeEnabled } from "@/utils/constants";
+import { pausePlayer } from "@/composables/usePlayer";
+import { mediaKey, useStableMediaUrl } from "@/composables/useStableMediaUrl";
+import {
+  formatTimestamp,
+  useVideoProgress,
+} from "@/composables/useVideoProgress";
 
 /** Metadata surfaced once the underlying <video> reports loadedmetadata.
  *  Used by Preview.vue to populate the info-rail "Tracks" section. */
@@ -81,7 +111,7 @@ export interface VideoMeta {
 const props = defineProps<{
   source: string;
   subtitles?: string[];
-  options?: any;
+  options?: Record<string, unknown>;
   /** S5-7: URL of the subtitle track to show by default. */
   defaultSubtitle?: string;
   /** #3: transcode endpoint URL; loaded when native playback fails. */
@@ -94,6 +124,9 @@ const props = defineProps<{
   /** Download / open URLs for the can't-play fallback card. */
   downloadUrl?: string;
   directUrl?: string;
+  /** 3.4: file path to remember the playback position under. Omit (e.g.
+   *  on public shares) to disable resume. */
+  progressKey?: string;
 }>();
 
 // On-demand transcode fallback (#3): start on the original source; if the
@@ -149,8 +182,11 @@ const usingTranscode = computed(
     (useTranscode.value || !!props.preferTranscode) && !!props.transcodeSource
 );
 
+// Neither changes when the session token does (that restarted the player).
+const native = useStableMediaUrl(() => props.source);
+const transcoded = useStableMediaUrl(() => props.transcodeSource ?? "");
 const effectiveSource = computed(() =>
-  usingTranscode.value ? props.transcodeSource! : props.source
+  usingTranscode.value ? transcoded.url.value : native.url.value
 );
 
 const emit = defineEmits<{
@@ -158,6 +194,15 @@ const emit = defineEmits<{
 }>();
 
 const player = ref<InstanceType<typeof VideoPlayer> | null>(null);
+
+defineExpose({
+  /** Skip forward or back (←/→, handled in Preview.vue). */
+  seekBy: (seconds: number) => {
+    if (!video || !Number.isFinite(video.duration)) return;
+    const to = video.currentTime + seconds;
+    video.currentTime = Math.min(Math.max(to, 0), video.duration);
+  },
+});
 
 /**
  * The actual <video> element is deep inside VideoPlayer (which is the
@@ -176,6 +221,7 @@ const findVideoEl = (): HTMLVideoElement | null => {
 const onLoadedMetadata = (event: Event) => {
   const el = event.currentTarget as HTMLVideoElement;
   preparing.value = false; // the (possibly transcoded) stream is playing
+  maybeResume(el);
   emit("metadata", {
     width: el.videoWidth,
     height: el.videoHeight,
@@ -188,6 +234,8 @@ const onLoadedMetadata = (event: Event) => {
 // stream (if available); a second failure (transcode also unplayable, or no
 // transcode) shows the download card.
 const onVideoError = () => {
+  // A film longer than a token lasts: go on with the current one.
+  if ((usingTranscode.value ? transcoded : native).refresh()) return;
   // Native source failed and we haven't escalated yet → swap to transcode.
   // (If we're already on the transcode — via escalation OR preferTranscode —
   // a failure here means even the transcode is unplayable → download card.)
@@ -201,10 +249,57 @@ const onVideoError = () => {
   }
 };
 
+// ── Resume + watched state (3.4) ─────────────────────────────────────
+const progress = useVideoProgress();
+/** Position we auto-resumed from (drives the chip); 0 hides it. */
+const resumedFrom = ref(0);
+const resumedLabel = computed(() => formatTimestamp(resumedFrom.value));
+const SAVE_EVERY_MS = 10_000;
+let lastSaveAt = 0;
+let resumeChecked = false;
+let resumeChipTimer: ReturnType<typeof setTimeout> | null = null;
+
+const savePosition = () => {
+  if (!props.progressKey || !video) return;
+  // Don't overwrite the stored position with 0 before we've resumed.
+  if (!resumeChecked) return;
+  lastSaveAt = Date.now();
+  progress.save(props.progressKey, video.currentTime, video.duration);
+};
+
+const maybeResume = (el: HTMLVideoElement) => {
+  if (resumeChecked || !props.progressKey) return;
+  resumeChecked = true;
+  const at = progress.resumeAt(props.progressKey);
+  if (at <= 0 || !(el.duration > at)) return;
+  el.currentTime = at;
+  resumedFrom.value = at;
+  if (resumeChipTimer) clearTimeout(resumeChipTimer);
+  resumeChipTimer = setTimeout(() => (resumedFrom.value = 0), 8000);
+};
+
+const startOver = () => {
+  resumedFrom.value = 0;
+  if (video) video.currentTime = 0;
+  savePosition();
+};
+
+const onTimeUpdate = () => {
+  if (Date.now() - lastSaveAt >= SAVE_EVERY_MS) savePosition();
+};
+const onEnded = () => {
+  if (!props.progressKey || !video) return;
+  progress.save(props.progressKey, video.duration, video.duration);
+};
+
 let video: HTMLVideoElement | null = null;
 const detach = () => {
   video?.removeEventListener("loadedmetadata", onLoadedMetadata);
   video?.removeEventListener("error", onVideoError);
+  video?.removeEventListener("timeupdate", onTimeUpdate);
+  video?.removeEventListener("pause", savePosition);
+  video?.removeEventListener("ended", onEnded);
+  video?.removeEventListener("play", pausePlayer);
 };
 const attach = () => {
   detach();
@@ -212,6 +307,10 @@ const attach = () => {
   if (!video) return;
   video.addEventListener("loadedmetadata", onLoadedMetadata);
   video.addEventListener("error", onVideoError);
+  video.addEventListener("timeupdate", onTimeUpdate);
+  video.addEventListener("pause", savePosition);
+  video.addEventListener("ended", onEnded);
+  video.addEventListener("play", pausePlayer);
   // Already errored before we attached (fast failure) — escalate now.
   if (video.error) {
     onVideoError();
@@ -234,9 +333,17 @@ onMounted(() => {
 
 // Re-attach whenever the player remounts: a new file (props.source) or a
 // swap to the transcoded stream (effectiveSource).
-watch(effectiveSource, () => requestAnimationFrame(attach));
+watch(
+  () => mediaKey(effectiveSource.value),
+  () => {
+    resumeChecked = false; // the transcoded stream resumes too
+    requestAnimationFrame(attach);
+  }
+);
 
 onBeforeUnmount(() => {
+  savePosition();
+  if (resumeChipTimer) clearTimeout(resumeChipTimer);
   detach();
   video = null;
   stopPrepTimer();
@@ -265,10 +372,10 @@ onBeforeUnmount(() => {
 
 .video-viewer__frame {
   position: relative;
-  background: #0a0a0a;
-  border-radius: var(--radius-lg, 12px);
+  background: var(--media-canvas);
+  border-radius: var(--radius-lg);
   overflow: hidden;
-  box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.36);
+  box-shadow: var(--shadow-2);
   width: min(100%, 1280px);
   max-height: 100%;
   aspect-ratio: 16 / 9;
@@ -289,6 +396,43 @@ onBeforeUnmount(() => {
   object-fit: contain;
 }
 
+/* ── "Resumed at" chip (3.4) ────────────────────────────────────────── */
+.video-viewer__resume {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px 6px 12px;
+  border-radius: var(--radius-full);
+  background: var(--media-chrome);
+  color: var(--media-ink);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.video-viewer__resume-btn {
+  border: 0;
+  border-radius: var(--radius-full);
+  padding: 3px 10px;
+  background: var(--media-hover);
+  color: var(--media-ink);
+  font: inherit;
+  cursor: pointer;
+}
+.video-viewer__resume-btn:hover {
+  background: var(--media-active);
+}
+.video-viewer__resume-close {
+  display: inline-flex;
+  border: 0;
+  background: none;
+  color: var(--media-ink-2);
+  cursor: pointer;
+  padding: 2px;
+}
+
 /* ── "Preparing…" overlay (during transcode) ─────────────────────────── */
 .video-viewer__preparing {
   position: absolute;
@@ -300,8 +444,8 @@ onBeforeUnmount(() => {
   gap: 8px;
   padding: 24px;
   text-align: center;
-  background: rgba(10, 10, 10, 0.78);
-  color: #fff;
+  background: var(--media-chrome-strong);
+  color: var(--media-ink);
   font-size: 13px;
   z-index: 2;
 }
@@ -313,14 +457,14 @@ onBeforeUnmount(() => {
   max-width: 340px;
   font-size: 12px;
   line-height: 1.5;
-  color: rgba(255, 255, 255, 0.66);
+  color: var(--media-ink-2);
 }
 .video-viewer__preparing-timer {
   margin-top: 2px;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.02em;
-  color: rgba(255, 255, 255, 0.5);
+  color: var(--media-ink-2);
 }
 .video-viewer__spin {
   animation: video-viewer-spin 0.9s linear infinite;
@@ -341,20 +485,20 @@ onBeforeUnmount(() => {
   padding: 32px;
   text-align: center;
   width: min(100%, 420px);
-  background: var(--color-surface, #fff);
-  border: 1px solid var(--color-line, #ececec);
-  border-radius: var(--radius-lg, 12px);
-  box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.18);
-  color: var(--color-ink-3, #a1a1aa);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-2);
+  color: var(--color-ink-3);
 }
 .video-viewer__fallback-title {
   font-size: 15px;
   font-weight: 600;
-  color: var(--color-ink-1, #18181b);
+  color: var(--color-ink-1);
 }
 .video-viewer__fallback-hint {
   font-size: 13px;
-  color: var(--color-ink-2, #52525b);
+  color: var(--color-ink-2);
   max-width: 32ch;
   line-height: 1.45;
 }
@@ -369,7 +513,7 @@ onBeforeUnmount(() => {
   gap: 6px;
   height: 34px;
   padding: 0 14px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   font-size: 13px;
   font-weight: 500;
   text-decoration: none;
@@ -378,15 +522,15 @@ onBeforeUnmount(() => {
 }
 .video-viewer__btn--primary {
   background: var(--accent-gradient);
-  color: #fff;
+  color: var(--media-ink);
 }
 .video-viewer__btn--ghost {
-  background: var(--color-surface, #fff);
-  border-color: var(--color-line, #ececec);
-  color: var(--color-ink-2, #52525b);
+  background: var(--color-surface);
+  border-color: var(--color-line);
+  color: var(--color-ink-2);
 }
 .video-viewer__btn--ghost:hover {
-  background: var(--color-elevated, #f4f4f5);
-  color: var(--color-ink-1, #18181b);
+  background: var(--color-elevated);
+  color: var(--color-ink-1);
 }
 </style>

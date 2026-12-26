@@ -23,22 +23,21 @@
           }}</span>
         </div>
         <div class="avatar-actions">
-          <button
-            type="button"
-            class="avatar-btn avatar-btn--primary"
+          <UiButton
+            size="sm"
+            variant="primary"
+            icon="upload"
             @click="pickAvatar"
           >
-            <Icon name="upload" :size="14" />
-            <span>{{ hasAvatar ? "Change photo" : "Upload photo" }}</span>
-          </button>
-          <button
+            {{ hasAvatar ? "Change photo" : "Upload photo" }}
+          </UiButton>
+          <UiButton
             v-if="hasAvatar"
-            type="button"
-            class="avatar-btn avatar-btn--ghost"
+            size="sm"
+            variant="ghost"
             @click="removeAvatar"
+            >Remove</UiButton
           >
-            Remove
-          </button>
           <p class="avatar-hint">JPG, PNG, GIF, or WebP.</p>
         </div>
       </div>
@@ -134,6 +133,29 @@
           @update:model-value="onShowExtensionsChange"
         />
       </SettingsRow>
+      <!-- 4.0 5.4: upload concurrency. -->
+      <SettingsRow
+        label="Files uploaded at once"
+        description="More is faster on a fast connection; fewer is gentler on a small NAS or a slow link."
+      >
+        <UiSelect
+          v-model="uploadLimit"
+          :options="
+            uploadLimitChoices.map((n) => ({ value: n, label: String(n) }))
+          "
+          @update:model-value="onUploadLimitChange"
+        />
+      </SettingsRow>
+      <!-- 4.0 3.2: folder tiles show poster/folder/cover art. -->
+      <SettingsRow
+        label="Folder cover art"
+        description="In grid and gallery views, folders show a poster.jpg, folder.jpg, cover.jpg or fanart.jpg inside them, or a music folder's album art."
+      >
+        <Toggle
+          v-model="folderCovers"
+          @update:model-value="onFolderCoversChange"
+        />
+      </SettingsRow>
     </SettingsSection>
 
     <!-- ── Appearance (Stage 11b) ───────────────────────────────────── -->
@@ -153,10 +175,11 @@
       </SettingsRow>
 
       <!-- Accent color (Calm Minimal): the single highlight hue, applied live
-           across the app + the ambient wash. Six presets; default Violet. -->
+           across the app. Green is the default; the admin's branding colour
+           applies when the user hasn't picked one. -->
       <SettingsRow
         label="Accent color"
-        description="The single highlight color used across the app — navigation, buttons, focus, and the background wash."
+        description="The single highlight color used across the app — navigation, buttons, focus and selection."
       >
         <div
           class="accent-swatches"
@@ -192,7 +215,7 @@
               boxShadow:
                 accent === p.name
                   ? '0 0 0 2px var(--color-surface), 0 0 0 4px ' + p.value
-                  : '0 0 0 1px rgba(0, 0, 0, 0.08)',
+                  : '0 0 0 1px var(--color-line-strong)',
             }"
             @click="setAccent(p.name)"
           >
@@ -204,24 +227,6 @@
             />
           </button>
         </div>
-      </SettingsRow>
-
-      <!-- Ambient accent wash behind the app shell (per-user; "Off" disables). -->
-      <SettingsRow
-        label="Background gradient"
-        description="A faint wash of your accent color behind the app. Syncs to your account."
-      >
-        <SegmentedControl
-          v-model="bgIntensity"
-          :options="bgIntensityOptions"
-          aria-label="Background gradient intensity"
-        />
-      </SettingsRow>
-      <SettingsRow
-        label="Translucent surfaces"
-        description="Let the background gradient glow through panels, toolbars, and the sidebar."
-      >
-        <Toggle v-model="bgTranslucent" />
       </SettingsRow>
     </SettingsSection>
 
@@ -272,16 +277,18 @@
         </SettingsRow>
 
         <template #footer>
-          <button
+          <UiButton
             type="submit"
-            class="settings-btn settings-btn--primary"
+            variant="primary"
             :disabled="!canSubmitPassword"
+            >{{ t("buttons.update") }}</UiButton
           >
-            {{ t("buttons.update") }}
-          </button>
         </template>
       </SettingsSection>
     </form>
+
+    <!-- ── Two-factor sign-in (4.0 4.4) ─────────────────────────────── -->
+    <TwoFactorSettings v-if="!noAuth" />
 
     <!-- ── Save status indicator (auto-save toast-replacement) ───────── -->
     <Transition name="savestate">
@@ -304,6 +311,9 @@
 </template>
 
 <script setup lang="ts">
+import { accountProblem } from "@/utils/accountErrors";
+import UiButton from "@/components/ui/UiButton.vue";
+import UiSelect from "@/components/ui/UiSelect.vue";
 import { computed, inject, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { useAuthStore } from "@/stores/auth";
@@ -314,8 +324,8 @@ import { authMethod, noAuth } from "@/utils/constants";
 import SettingsPage from "@/components/settings/SettingsPage.vue";
 import SettingsSection from "@/components/settings/SettingsSection.vue";
 import SettingsRow from "@/components/settings/SettingsRow.vue";
-import Toggle from "@/components/settings/Toggle.vue";
-import SegmentedControl from "@/components/SegmentedControl.vue";
+import Toggle from "@/components/ui/UiToggle.vue";
+import SegmentedControl from "@/components/ui/UiSegmented.vue";
 import Icon from "@/components/Icon.vue";
 import {
   useThemePreference,
@@ -323,13 +333,21 @@ import {
 } from "@/composables/useThemePreference";
 import { usePreferences } from "@/composables/usePreferences";
 import {
-  useBackgroundGradient,
-  type BgIntensity,
-} from "@/composables/useBackgroundGradient";
-import { useAccentColor } from "@/composables/useAccentColor";
+  useAccentColor,
+  brandingAccent,
+  DEFAULT_ACCENT,
+} from "@/composables/useAccentColor";
 import { useProfileAvatar } from "@/composables/useProfileAvatar";
 import AvatarCropper from "@/components/settings/AvatarCropper.vue";
 import ConfirmDialog from "@/components/ConfirmDialog.vue";
+import TwoFactorSettings from "@/components/settings/TwoFactorSettings.vue";
+import { uploadConcurrencyMax } from "@/utils/constants";
+import {
+  effectiveUploadLimit,
+  UPLOAD_LIMIT_DEFAULT,
+  UPLOAD_LIMIT_MAX,
+  UPLOAD_LIMIT_PREF,
+} from "@/utils/uploadLimit";
 
 const { t } = useI18n();
 const authStore = useAuthStore();
@@ -428,6 +446,29 @@ const onShowExtensionsChange = (val: boolean) => {
   void prefs.set("nav.showExtensions", val);
 };
 
+// 4.0 5.4: simultaneous uploads, capped by the admin.
+const uploadLimitChoices = Array.from(
+  { length: effectiveUploadLimit(UPLOAD_LIMIT_MAX, uploadConcurrencyMax) },
+  (_, i) => i + 1
+);
+const uploadLimit = ref<number>(
+  effectiveUploadLimit(
+    prefs.get<number>(UPLOAD_LIMIT_PREF, UPLOAD_LIMIT_DEFAULT),
+    uploadConcurrencyMax
+  )
+);
+const onUploadLimitChange = () => {
+  void prefs.set(UPLOAD_LIMIT_PREF, uploadLimit.value);
+};
+
+// 4.0 3.2: cover art on folder tiles (default on).
+const folderCovers = ref<boolean>(
+  prefs.get<boolean>("view.folderCovers", true)
+);
+const onFolderCoversChange = (val: boolean) => {
+  void prefs.set("view.folderCovers", val);
+};
+
 // ── Appearance (theme preference) ────────────────────────────────────
 const themePrefStore = useThemePreference();
 const themePref = computed<ThemePreference>({
@@ -441,25 +482,15 @@ const themeOptions: { value: ThemePreference; label: string; icon: string }[] =
     { value: "system", label: "System", icon: "monitor" },
   ];
 
-// Ambient accent-mesh app background (per-user; same gradient as the login
-// screen). Singleton composable shared with the app-wide bootstrap; the
-// computed setters persist to the prefs bag + apply live.
-const bg = useBackgroundGradient();
-const bgIntensityOptions = bg.intensities;
-const bgIntensity = computed<BgIntensity>({
-  get: () => bg.intensity.value,
-  set: (v) => bg.setIntensity(v),
-});
-const bgTranslucent = computed<boolean>({
-  get: () => bg.translucent.value,
-  set: (v) => bg.setTranslucent(v),
-});
-
 // Accent color (Calm Minimal). Singleton composable shared with the app-wide
 // bootstrap; setAccent persists to the prefs bag + recolors the UI live.
 const accentColor = useAccentColor();
 const accentPresets = accentColor.presets;
-const accent = accentColor.accent;
+// The swatch shown as chosen: the user's pick, else Green unless the
+// admin's branding colour is in effect (then none is ticked).
+const accent = computed(
+  () => accentColor.accent.value ?? (brandingAccent() ? null : DEFAULT_ACCENT)
+);
 const setAccent = accentColor.setAccent;
 
 // ── Password (explicit save) ─────────────────────────────────────────
@@ -578,7 +609,7 @@ const updatePassword = async () => {
     passwordConf.value = "";
     currentPassword.value = "";
   } catch (e) {
-    if (e instanceof Error) $showError(e);
+    $showError(new Error(accountProblem(e).message));
   }
 };
 </script>
@@ -600,7 +631,7 @@ const updatePassword = async () => {
   border-radius: 50%;
   overflow: hidden;
   flex-shrink: 0;
-  box-shadow: 0 1px 3px rgba(20, 18, 28, 0.14);
+  box-shadow: var(--shadow-1);
 }
 .avatar-preview__img {
   width: 100%;
@@ -624,39 +655,7 @@ const updatePassword = async () => {
   align-items: center;
   gap: 8px;
 }
-.avatar-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 12px;
-  border-radius: 8px;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  transition:
-    background-color var(--dur-base) ease,
-    border-color var(--dur-base) ease,
-    color var(--dur-base) ease;
-}
-.avatar-btn--primary {
-  background: var(--accent-gradient);
-  border: 1px solid var(--color-accent);
-  color: var(--color-on-accent);
-}
-.avatar-btn--primary:hover {
-  background: var(--accent-gradient-strong);
-}
-.avatar-btn--ghost {
-  background: transparent;
-  border: 1px solid var(--color-line-strong);
-  color: var(--color-ink-2);
-}
-.avatar-btn--ghost:hover {
-  background: var(--color-hover);
-  color: var(--color-ink-1);
-}
+
 .avatar-hint {
   width: 100%;
   margin: 2px 0 0;
@@ -667,35 +666,6 @@ const updatePassword = async () => {
   display: none;
 }
 
-.settings-input {
-  width: 100%;
-  height: 34px;
-  padding: 0 10px;
-  border: 1px solid var(--color-line, #ececec);
-  border-radius: 6px;
-  background: var(--color-surface, #fff);
-  font: inherit;
-  font-size: 13px;
-  color: var(--color-ink-1, #18181b);
-  outline: none;
-  transition:
-    border-color 0.1s ease,
-    box-shadow 0.1s ease;
-}
-
-.settings-input:focus {
-  border-color: var(--color-accent, #6e72d9);
-  box-shadow: 0 0 0 3px var(--color-accent-ring, rgba(110, 114, 217, 0.3));
-}
-
-.settings-input.is-ok {
-  border-color: var(--status-success);
-}
-
-.settings-input.is-error {
-  border-color: var(--status-danger-fill);
-}
-
 .settings-helper {
   margin: 4px 0 0;
   font-size: 11.5px;
@@ -703,42 +673,6 @@ const updatePassword = async () => {
 
 .settings-helper--error {
   color: var(--status-danger);
-}
-
-.settings-btn {
-  height: 32px;
-  padding: 0 14px;
-  border-radius: 6px;
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  border: 1px solid transparent;
-  transition:
-    background-color 0.1s ease,
-    border-color 0.1s ease,
-    color 0.1s ease;
-}
-
-.settings-btn:focus-visible {
-  outline: 2px solid var(--color-accent-ring, rgba(110, 114, 217, 0.3));
-  outline-offset: 1px;
-}
-
-.settings-btn--primary {
-  background: var(--accent-gradient);
-  border-color: var(--color-accent, #6e72d9);
-  color: white;
-}
-
-.settings-btn--primary:hover:not(:disabled) {
-  background: var(--accent-gradient-strong);
-  border-color: var(--color-accent-strong, #575cc7);
-}
-
-.settings-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
 }
 
 /* ── Save-state pill (fixed bottom-right) ───────────────────────────── */
@@ -751,24 +685,24 @@ const updatePassword = async () => {
   align-items: center;
   gap: 6px;
   padding: 6px 12px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   font-size: 12px;
   font-weight: 500;
   /* Saving state uses the app accent (lilac). Saved keeps the calm
      green; error keeps red — both still readable on the same chrome. */
   background: var(--accent-gradient);
-  color: #fff;
-  box-shadow: 0 8px 24px -8px rgba(110, 114, 217, 0.45);
+  color: var(--color-on-accent);
+  box-shadow: var(--lift-accent);
 }
 
 .save-state.saved {
   background: var(--status-success-fill);
-  box-shadow: 0 8px 24px -8px rgba(4, 120, 87, 0.45);
+  box-shadow: var(--lift-success);
 }
 
 .save-state.error {
   background: var(--status-danger-fill-strong);
-  box-shadow: 0 8px 24px -8px rgba(185, 28, 28, 0.45);
+  box-shadow: var(--lift-danger);
 }
 
 .save-state__spin {

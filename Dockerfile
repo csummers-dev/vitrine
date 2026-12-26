@@ -17,7 +17,7 @@ RUN pnpm run build
 ## Runs on the NATIVE build platform (Go cross-compiles, so no slow emulation)
 ## and emits a static, CGO-free binary for $TARGETOS/$TARGETARCH. VERSION /
 ## REVISION are stamped into the version package, mirroring `task build:backend`.
-FROM --platform=$BUILDPLATFORM golang:1.25.13-alpine AS backend
+FROM --platform=$BUILDPLATFORM golang:1.26.12-alpine AS backend
 WORKDIR /src
 ARG TARGETOS
 ARG TARGETARCH
@@ -31,7 +31,7 @@ COPY . .
 COPY --from=frontend /app/frontend/dist ./frontend/dist
 RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
     go build -trimpath \
-    -ldflags="-s -w -X 'github.com/csummers-dev/vitrine/v3/version.Version=${VERSION}' -X 'github.com/csummers-dev/vitrine/v3/version.CommitSHA=${REVISION}'" \
+    -ldflags="-s -w -X 'github.com/csummers-dev/vitrine/v4/version.Version=${VERSION}' -X 'github.com/csummers-dev/vitrine/v4/version.CommitSHA=${REVISION}'" \
     -o /out/vitrine .
 
 ## Fetch runtime helper files (ca-certificates, mailcap, tini-static, JSON.sh).

@@ -12,6 +12,27 @@ func TestMatcherTerms(t *testing.T) {
 	}
 }
 
+// Every word has to be in the name, in any order: "1080p x264" used to return
+// x265 files too.
+func TestMatcherNeedsEveryTerm(t *testing.T) {
+	for _, q := range []string{"1080p x264", "x264 1080p", "1080p  x264"} {
+		m := NewMatcher(q)
+		if !m.Match("/m/Film.1080p.WEBRip.x264.mp4", "Film.1080p.WEBRip.x264.mp4") {
+			t.Errorf("%q should match a name with both words", q)
+		}
+		for _, name := range []string{"Film.1080p.BluRay.x265.mp4", "Film.720p.x264.mp4", "notes.txt"} {
+			if m.Match("/m/"+name, name) {
+				t.Errorf("%q should not match %s", q, name)
+			}
+		}
+	}
+	// Quotes still search for the exact text.
+	exact := NewMatcher(`"two words"`)
+	if !exact.Match("/two words.txt", "two words.txt") || exact.Match("/words two.txt", "words two.txt") {
+		t.Error("a quoted query should match its exact text only")
+	}
+}
+
 func TestMatcherCaseSensitive(t *testing.T) {
 	insensitive := NewMatcher("readme")
 	if !insensitive.Match("/README.md", "README.md") {

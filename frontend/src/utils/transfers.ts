@@ -116,7 +116,9 @@ type RevealJob = Pick<TransferJob, "status" | "createdAt" | "finishedAt">;
 /**
  * Whether a transfer row should be visible in the floating dock.
  *
- *   - failed / canceled → always (an error must never be silently hidden);
+ *   - failed / canceled / interrupted → always (an error must never be
+ *     silently hidden, and nothing re-checks the time below once no transfer
+ *     is active);
  *   - finished (completed) → reveal once its SERVER-measured span
  *     (`createdAt`→`finishedAt`, a single clock) clears the threshold — so an
  *     instant same-volume rename, which spans ~0ms, still doesn't flash;
@@ -134,8 +136,9 @@ export function isTransferRowVisible(
   now: number,
   revealMs: number = TRANSFER_REVEAL_MS
 ): boolean {
-  if (job.status === "failed" || job.status === "canceled") return true;
-  if (job.finishedAt) {
+  if (["failed", "canceled", "interrupted"].includes(job.status)) return true;
+  const running = job.status === "running" || job.status === "queued";
+  if (job.finishedAt && !running) {
     const created = Date.parse(job.createdAt);
     const finished = Date.parse(job.finishedAt);
     if (Number.isNaN(created) || Number.isNaN(finished)) return true;
@@ -328,4 +331,32 @@ export function transferTouchesFolder(
   // Source — only a move empties its source folder.
   if (job.kind === "move" && lands(job.fromPaths)) return true;
   return false;
+}
+
+/** Heading and tally for the transfer dock. A failure is never "complete". */
+export function dockSummary(jobs: Pick<TransferJob, "status">[]): {
+  title: string;
+  meta: string;
+} {
+  const count = (...s: TransferJob["status"][]) =>
+    jobs.filter((j) => s.includes(j.status)).length;
+  const active = count("queued", "running");
+  const done = count("completed");
+  const failed = count("failed");
+  const stopped = count("canceled", "interrupted");
+  const meta = [
+    [active, "in progress"],
+    [done, "done"],
+    [failed, "failed"],
+    [stopped, "stopped"],
+  ]
+    .filter(([n]) => (n as number) > 0)
+    .map(([n, label]) => `${n} ${label}`)
+    .join(" · ");
+  let title = "Transfers complete";
+  if (active > 0) title = "Transferring…";
+  else if (failed > 0)
+    title = failed === 1 ? "Transfer failed" : "Transfers failed";
+  else if (stopped > 0) title = "Transfers stopped";
+  return { title, meta };
 }

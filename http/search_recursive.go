@@ -10,7 +10,7 @@ import (
 
 	"github.com/spf13/afero"
 
-	"github.com/csummers-dev/vitrine/v3/tags"
+	"github.com/csummers-dev/vitrine/v4/tags"
 )
 
 // searchRecursiveHandler implements `GET /api/search/recursive{path}`
@@ -24,6 +24,10 @@ import (
 //	tag=<id>     file must have THIS tag (repeatable; multiple
 //	             tag= params require the file to have EVERY tag —
 //	             intersection, not union)
+//	type=<kind>  image | video | audio | pdf | text | archive (4.0 5.3)
+//	minSize=<n>, maxSize=<n>  inclusive size bounds in bytes (5.3)
+//	newer=<unix> modified at or after this time, in seconds (5.3)
+//	untagged=1   only entries with no tags at all (5.3)
 //
 // Returns a flat JSON array of `RecursiveEntry`. Path is taken from
 // `r.URL.Path` after the route's prefix strip — the search is rooted
@@ -56,8 +60,7 @@ var searchRecursiveHandler = withUser(func(w http.ResponseWriter, r *http.Reques
 	}
 
 	// Parse + normalize filters once, outside the walk loop.
-	q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
-	ext := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(r.URL.Query().Get("ext")), "."))
+	filter := parseSearchFilter(r.URL.Query())
 
 	// Tag filter is a uint64 set (repeatable param). Bad values are
 	// silently skipped — a typo'd tag ID shouldn't 500 the whole
@@ -69,6 +72,9 @@ var searchRecursiveHandler = withUser(func(w http.ResponseWriter, r *http.Reques
 			tagIDs = append(tagIDs, id)
 		}
 	}
+
+	// Without a tags store nothing is tagged, so "untagged" filters nothing.
+	untagged := r.URL.Query().Get("untagged") == "1" && d.tagsStore != nil
 
 	if len(tagIDs) > 0 && d.tagsStore == nil {
 		return http.StatusServiceUnavailable, errors.New("search: tags store not initialized")
@@ -93,21 +99,10 @@ var searchRecursiveHandler = withUser(func(w http.ResponseWriter, r *http.Reques
 			return nil
 		}
 
-		// Extension filter implicitly excludes directories (folders
-		// don't have extensions in the user-facing sense). Tag-only
-		// queries (no ext, no q) still let directories through — folders
-		// are taggable too.
-		if ext != "" {
-			if fi.IsDir() {
-				return nil
-			}
-			fileExt := strings.ToLower(strings.TrimPrefix(filepath.Ext(fi.Name()), "."))
-			if fileExt != ext {
-				return nil
-			}
-		}
-
-		if q != "" && !strings.Contains(strings.ToLower(fi.Name()), q) {
+		// Extension, kind and size filters exclude directories (folders
+		// don't have those in the user-facing sense). Tag-only queries still
+		// let directories through — folders are taggable too.
+		if !filter.match(fi.Name(), fi.IsDir(), fi.Size(), fi.ModTime()) {
 			return nil
 		}
 
@@ -117,6 +112,7 @@ var searchRecursiveHandler = withUser(func(w http.ResponseWriter, r *http.Reques
 			Size:    fi.Size(),
 			ModTime: fi.ModTime(),
 			IsDir:   fi.IsDir(),
+			Type:    listingType(fi.Name(), fi.IsDir()),
 		})
 		return nil
 	})
@@ -126,7 +122,7 @@ var searchRecursiveHandler = withUser(func(w http.ResponseWriter, r *http.Reques
 
 	// Second pass: tag intersection. Single batched lookup avoids the
 	// per-file DB round-trip an inline TagsForFile would cost.
-	if len(tagIDs) > 0 {
+	if len(tagIDs) > 0 || untagged {
 		paths := make([]string, len(candidates))
 		for i, c := range candidates {
 			paths[i] = c.Path
@@ -138,6 +134,9 @@ var searchRecursiveHandler = withUser(func(w http.ResponseWriter, r *http.Reques
 
 		filtered := candidates[:0]
 		for _, c := range candidates {
+			if untagged && len(tagsByPath[c.Path]) > 0 {
+				continue
+			}
 			if hasAllTagIDs(tagsByPath[c.Path], tagIDs) {
 				filtered = append(filtered, c)
 			}

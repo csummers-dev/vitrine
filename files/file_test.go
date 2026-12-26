@@ -79,6 +79,8 @@ func TestDetectTypeArchivesAreBlobNotText(t *testing.T) {
 		"archive.zip": {zipBytes, "blob"},
 		"notes.json":  {[]byte(`{"hello":"world","n":42}`), "text"},
 		"readme.txt":  {[]byte("just some plain text here\n"), "text"},
+		// A playlist's MIME type is audio/*, but there's nothing to play in it.
+		"album.m3u": {[]byte("#EXTM3U\n01 - First.flac\n"), "text"},
 	}
 
 	for name, tc := range cases {

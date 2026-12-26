@@ -95,7 +95,7 @@ import * as upload from "@/utils/upload";
 import { startTransfer, buildMoveCopyItems } from "@/utils/transfers";
 import SlideOver from "@/components/SlideOver.vue";
 import FolderPicker from "@/components/files/FolderPicker.vue";
-import Toggle from "@/components/settings/Toggle.vue";
+import Toggle from "@/components/ui/UiToggle.vue";
 import Icon from "@/components/Icon.vue";
 
 type MoveCopyItem = {
@@ -288,7 +288,7 @@ const onSubmit = async () => {
     layoutStore.showHover({
       prompt: "resolve-conflict",
       props: { conflict, files: items, from: sourceUrl, to: dest },
-      confirm: (event: any, result: any[]) => {
+      confirm: (event: Event | null, result: ConflictingResource[]) => {
         event?.preventDefault?.();
         layoutStore.closeHovers();
         for (let i = result.length - 1; i >= 0; i--) {
@@ -362,9 +362,9 @@ watch(
   align-items: center;
   gap: 6px;
   padding: 4px 10px;
-  border-radius: 999px;
-  background: var(--color-accent-soft, rgba(110, 114, 217, 0.1));
-  color: var(--color-accent, #6e72d9);
+  border-radius: var(--radius-full);
+  background: var(--color-accent-soft);
+  color: var(--color-accent-ink);
   font-size: 11.5px;
   font-weight: 500;
   margin-bottom: 10px;
@@ -372,13 +372,13 @@ watch(
 
 .mcp-instructions {
   font-size: 12.5px;
-  color: var(--color-ink-2, #52525b);
+  color: var(--color-ink-2);
   margin: 0 0 14px;
   line-height: 1.45;
 }
 
 .mcp-instructions strong {
-  color: var(--color-ink-1, #18181b);
+  color: var(--color-ink-1);
   font-weight: 600;
 }
 
@@ -390,9 +390,9 @@ watch(
   gap: 10px;
   margin-bottom: 14px;
   padding: 8px 10px;
-  border-radius: 8px;
-  border: 1px solid var(--color-line, #ececec);
-  background: var(--color-surface, #fff);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-line);
+  background: var(--color-surface);
   cursor: pointer;
 }
 
@@ -406,12 +406,12 @@ watch(
 .mcp-option__label {
   font-size: 12.5px;
   font-weight: 500;
-  color: var(--color-ink-1, #18181b);
+  color: var(--color-ink-1);
 }
 
 .mcp-option__hint {
   font-size: 11.5px;
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
   line-height: 1.4;
 }
 
@@ -438,7 +438,7 @@ watch(
 .mcp-btn {
   height: 30px;
   padding: 0 12px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   font-family: inherit;
   font-size: 13px;
   font-weight: 500;
@@ -454,30 +454,30 @@ watch(
 }
 
 .mcp-btn:focus-visible {
-  outline: 2px solid var(--color-accent-ring, rgba(110, 114, 217, 0.3));
+  outline: 2px solid var(--color-accent-ring);
   outline-offset: 1px;
 }
 
 .mcp-btn--ghost {
-  background: var(--color-surface, #fff);
-  border-color: var(--color-line, #ececec);
-  color: var(--color-ink-2, #52525b);
+  background: var(--color-surface);
+  border-color: var(--color-line);
+  color: var(--color-ink-2);
 }
 
 .mcp-btn--ghost:hover {
-  background: var(--color-elevated, #f4f4f5);
-  color: var(--color-ink-1, #18181b);
+  background: var(--color-elevated);
+  color: var(--color-ink-1);
 }
 
 .mcp-btn--primary {
   background: var(--accent-gradient);
-  border-color: var(--color-accent, #6e72d9);
-  color: white;
+  border-color: var(--color-accent);
+  color: var(--color-on-accent);
 }
 
 .mcp-btn--primary:hover:not(:disabled) {
   background: var(--accent-gradient-strong);
-  border-color: var(--color-accent-strong, #575cc7);
+  border-color: var(--color-accent-strong);
 }
 
 .mcp-btn:disabled {

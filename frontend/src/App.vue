@@ -7,6 +7,9 @@
          the always-present sidebar context menu (and the file listing). Driven
          by the useFavoriteTitleDialog singleton; renders its own modal scrim. -->
     <FavoriteTitleDialog v-if="isLoggedIn" />
+    <FavoriteColorDialog v-if="isLoggedIn" />
+    <!-- Save / edit a saved search (4.0 5.3). -->
+    <SaveSearchDialog v-if="isLoggedIn" />
     <!-- Files-root ("My files") label editor, opened from the sidebar
          quick-link's right-click menu via the useRootLabel singleton. -->
     <RootLabelDialog v-if="isLoggedIn" />
@@ -27,13 +30,14 @@ import { useAuthStore } from "@/stores/auth";
 import { useCommandPalette } from "@/composables/useCommandPalette";
 import { installShortcuts } from "@/composables/useShortcuts";
 import { useThemeBootstrap } from "@/composables/useThemePreference";
-import { useBackgroundGradientBootstrap } from "@/composables/useBackgroundGradient";
 import { useAccentColorBootstrap } from "@/composables/useAccentColor";
 import { useProfileAvatarBootstrap } from "@/composables/useProfileAvatar";
 import CommandPalette from "@/components/CommandPalette.vue";
 import ShortcutsOverlay from "@/components/ShortcutsOverlay.vue";
 import OfflineBanner from "@/components/OfflineBanner.vue";
 import FavoriteTitleDialog from "@/components/files/FavoriteTitleDialog.vue";
+import FavoriteColorDialog from "@/components/files/FavoriteColorDialog.vue";
+import SaveSearchDialog from "@/components/files/SaveSearchDialog.vue";
 import RootLabelDialog from "@/components/files/RootLabelDialog.vue";
 import ArchivePasswordPrompt from "@/components/files/ArchivePasswordPrompt.vue";
 
@@ -50,7 +54,6 @@ useThemeBootstrap();
 // translucent sidebar). Sets data-attributes on <html>; styles.css does the
 // rest. Per-user, prefs bag — defaults match the CSS defaults (subtle +
 // translucent) so the common case has no flash before this runs.
-useBackgroundGradientBootstrap();
 
 // Apply the user's saved accent hue (Calm Minimal). Writes the accent source
 // vars on <html>; tokens.css derives the rest. Default Violet matches the CSS.

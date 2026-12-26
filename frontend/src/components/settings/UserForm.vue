@@ -23,14 +23,25 @@
           autocomplete="new-password"
           :placeholder="passwordPlaceholder"
           class="settings-input"
-          :class="{ 'is-error': passwordTooShort }"
+          :class="{ 'is-error': passwordTooShort || passwordError }"
+          :aria-invalid="passwordTooShort || passwordError ? 'true' : undefined"
+          aria-describedby="password-problem"
         />
         <p
           v-if="passwordTooShort"
+          id="password-problem"
           class="settings-helper settings-helper--error"
         >
           Password must be at least {{ minimumPasswordLength }}
           {{ minimumPasswordLength === 1 ? "character" : "characters" }}.
+        </p>
+        <p
+          v-else-if="passwordError"
+          id="password-problem"
+          class="settings-helper settings-helper--error"
+          role="alert"
+        >
+          {{ passwordError }}
         </p>
       </SettingsRow>
       <SettingsRow
@@ -128,7 +139,7 @@ import { useI18n } from "vue-i18n";
 
 import SettingsSection from "@/components/settings/SettingsSection.vue";
 import SettingsRow from "@/components/settings/SettingsRow.vue";
-import Toggle from "@/components/settings/Toggle.vue";
+import Toggle from "@/components/ui/UiToggle.vue";
 import Rules from "./Rules.vue";
 import Commands from "./Commands.vue";
 import { enableExec } from "@/utils/constants";
@@ -145,15 +156,16 @@ const props = withDefaults(
     isDefault: boolean;
     createUserDir?: boolean;
     minimumPasswordLength?: number;
+    /** Why the server refused the password ("too common"). */
+    passwordError?: string;
   }>(),
   { minimumPasswordLength: 1 }
 );
 
 // Highlight the password input when the typed password is below the global
-// minimum length. Only meaningful during create — for existing users an
-// empty field means "don't change" and should NOT be flagged red.
+// minimum length. An empty field isn't flagged: for an existing user it means
+// "don't change".
 const passwordTooShort = computed(() => {
-  if (!props.isNew) return false;
   const pwd = props.user.password ?? "";
   if (pwd.length === 0) return false; // empty = neutral, button is disabled separately
   return pwd.length < props.minimumPasswordLength;
@@ -302,43 +314,6 @@ watch(createUserDirData, () => {
   gap: 20px;
 }
 
-.settings-input {
-  width: 100%;
-  height: 34px;
-  padding: 0 10px;
-  border: 1px solid var(--color-line, #ececec);
-  border-radius: 6px;
-  background: var(--color-surface, #fff);
-  font: inherit;
-  font-size: 13px;
-  color: var(--color-ink-1, #18181b);
-  outline: none;
-  transition:
-    border-color 0.1s ease,
-    box-shadow 0.1s ease;
-}
-
-.settings-input:focus {
-  border-color: var(--color-accent, #6e72d9);
-  box-shadow: 0 0 0 3px var(--color-accent-ring, rgba(110, 114, 217, 0.3));
-}
-
-.settings-input:disabled {
-  background: var(--color-canvas, #fafaf9);
-  color: var(--color-ink-3, #a1a1aa);
-  cursor: not-allowed;
-}
-
-.settings-input.is-error {
-  border-color: var(--status-danger-fill);
-  box-shadow: 0 0 0 3px var(--status-danger-soft);
-}
-
-.settings-input.is-error:focus {
-  border-color: var(--status-danger-fill);
-  box-shadow: 0 0 0 3px rgba(176, 96, 96, 0.25);
-}
-
 .settings-helper {
   margin: 4px 0 0;
   font-size: 11.5px;
@@ -360,9 +335,9 @@ watch(createUserDirData, () => {
 .user-form__legacy :deep(input[type="number"]) {
   height: 30px;
   padding: 0 8px;
-  border: 1px solid var(--color-line, #ececec);
-  border-radius: 6px;
-  background: var(--color-surface, #fff);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
   font-size: 12.5px;
   margin-bottom: 6px;
 }
@@ -371,11 +346,11 @@ watch(createUserDirData, () => {
   font-size: 12.5px;
   font-weight: 600;
   margin: 4px 0 8px;
-  color: var(--color-ink-1, #18181b);
+  color: var(--color-ink-1);
 }
 
 .user-form__legacy :deep(.small) {
   font-size: 11.5px;
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
 }
 </style>

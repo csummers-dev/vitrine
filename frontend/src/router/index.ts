@@ -1,4 +1,5 @@
 import type { RouteLocation } from "vue-router";
+import { twoFactorSetupRedirect } from "@/composables/useTwoFactorPrompt";
 import { createRouter, createWebHistory } from "vue-router";
 // Eager: the authed shell + the landing file listing (needed for first paint),
 // and Errors (also imported by Files.vue for its inline error state, so it's in
@@ -15,7 +16,11 @@ import Errors from "@/views/Errors.vue";
 const Login = () => import("@/views/Login.vue");
 const Share = () => import("@/views/Share.vue");
 const Trash = () => import("@/views/Trash.vue");
+const Storage = () => import("@/views/Storage.vue");
+const Duplicates = () => import("@/views/Duplicates.vue");
+const TwoFactorSetup = () => import("@/views/TwoFactorSetup.vue");
 const Settings = () => import("@/views/Settings.vue");
+const SettingsHome = () => import("@/views/settings/SettingsHome.vue");
 const ProfileSettings = () => import("@/views/settings/Profile.vue");
 const Shares = () => import("@/views/settings/Shares.vue");
 const Sessions = () => import("@/views/settings/Sessions.vue");
@@ -44,6 +49,7 @@ const titles = {
   Audit: "settings.audit",
   Webhooks: "settings.webhooks",
   Trash: "sidebar.trash",
+  Recent: "sidebar.recent",
   Forbidden: "errors.forbidden",
   NotFound: "errors.notFound",
   InternalServerError: "errors.internal",
@@ -81,6 +87,21 @@ const routes = [
     ],
   },
   {
+    // Recent files (Phase 6, 3.5).
+    path: "/recent",
+    component: Layout,
+    meta: {
+      requiresAuth: true,
+    },
+    children: [
+      {
+        path: "",
+        name: "Recent",
+        component: () => import("@/views/Recent.vue"),
+      },
+    ],
+  },
+  {
     // Trash / recycle bin (2.4.0 Stage 2).
     path: "/trash",
     component: Layout,
@@ -96,6 +117,45 @@ const routes = [
     ],
   },
   {
+    // Storage: what uses space (4.0 Phase 5.1).
+    path: "/storage",
+    component: Layout,
+    meta: {
+      requiresAuth: true,
+    },
+    children: [
+      {
+        path: "",
+        name: "Storage",
+        component: Storage,
+      },
+    ],
+  },
+  {
+    // Admins asked to set up two-factor sign-in (4.0 lockout protection).
+    path: "/setup-2fa",
+    name: "TwoFactorSetup",
+    component: TwoFactorSetup,
+    meta: {
+      requiresAuth: true,
+    },
+  },
+  {
+    // Duplicate finder (4.0 Phase 5.2).
+    path: "/duplicates",
+    component: Layout,
+    meta: {
+      requiresAuth: true,
+    },
+    children: [
+      {
+        path: "",
+        name: "Duplicates",
+        component: Duplicates,
+      },
+    ],
+  },
+  {
     path: "/settings",
     component: Layout,
     meta: {
@@ -104,12 +164,14 @@ const routes = [
     children: [
       {
         path: "",
-        name: "Settings",
         component: Settings,
-        redirect: {
-          path: "/settings/profile",
-        },
         children: [
+          {
+            // Phones: the list of sections. Wider screens go to Profile.
+            path: "",
+            name: "Settings",
+            component: SettingsHome,
+          },
           {
             path: "profile",
             name: "ProfileSettings",
@@ -196,6 +258,17 @@ const routes = [
       showHeader: true,
     },
   },
+  // Component gallery (Phase 6): development builds only; the import is
+  // dropped from production bundles because the branch is statically false.
+  ...(import.meta.env.DEV
+    ? [
+        {
+          path: "/dev/ui",
+          name: "UiGallery",
+          component: () => import("@/views/dev/UiGallery.vue"),
+        },
+      ]
+    : []),
   {
     path: "/:catchAll(.*)*",
     redirect: (to: RouteLocation) => {
@@ -289,11 +362,22 @@ router.beforeResolve(async (to, from) => {
       };
     }
 
-    if (to.matched.some((record) => record.meta.requiresAdmin)) {
+    const requiresAdmin = to.matched.some(
+      (record) => record.meta.requiresAdmin
+    );
+    if (requiresAdmin) {
       if (authStore.user === null || !authStore.user.perm.admin) {
         return { path: "/403" };
       }
     }
+
+    // Admins without a second factor, when the server requires one.
+    const setup = twoFactorSetupRedirect(authStore.user, {
+      name: to.name,
+      fullPath: to.fullPath,
+      requiresAdmin,
+    });
+    if (setup) return setup;
   }
 
   // Implicit `return undefined` proceeds with navigation.

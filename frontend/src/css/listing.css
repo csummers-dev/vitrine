@@ -33,7 +33,7 @@
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: var(--color-ink-3, var(--textPrimary));
+  color: var(--color-ink-3);
 }
 
 /* Empty / informational message */
@@ -43,7 +43,7 @@
   margin: 4em auto;
   display: block !important;
   width: 95%;
-  color: var(--textPrimary);
+  color: var(--color-ink-3);
   font-weight: 500;
 }
 
@@ -53,7 +53,7 @@
   height: 2em !important;
   margin: 0 auto 0.4em;
   display: block;
-  color: var(--color-ink-4, var(--iconTertiary));
+  color: var(--color-ink-4);
 }
 
 /* * * * * * * * * * * * * *
@@ -66,7 +66,7 @@
   align-items: center;
   cursor: pointer;
   user-select: none;
-  color: var(--color-ink-1, var(--textSecondary));
+  color: var(--color-ink-1);
   transition:
     background-color var(--dur-base) ease,
     border-color var(--dur-base) ease,
@@ -89,7 +89,7 @@
   letter-spacing: -0.005em;
   font-size: 13px;
   line-height: 1.2;
-  color: var(--color-ink-1, var(--textSecondary));
+  color: var(--color-ink-1);
   text-overflow: ellipsis;
   white-space: nowrap;
   overflow: hidden;
@@ -104,7 +104,21 @@
    plain inline so it doesn't disturb the parent's ellipsis truncation or the
    "being moved" gradient text-clip. */
 :is(#listing, .fb-listing) .item .item__name-glyph {
-  display: inline;
+  display: inline-flex;
+  max-width: 100%;
+  min-width: 0;
+  vertical-align: top;
+}
+/* A long name truncates before its extension, which stays visible. */
+:is(#listing, .fb-listing) .item .item__name-base {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:is(#listing, .fb-listing) .item .item__name-ext {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 /* "Being moved" shimmer — while an item is part of an in-flight MOVE (the
@@ -128,13 +142,13 @@
 :is(#listing, .fb-listing) .item .name.is-moving {
   background-image: linear-gradient(
     100deg,
-    var(--color-ink-1, var(--textSecondary)) 0%,
-    var(--color-ink-1, var(--textSecondary)) 30%,
+    var(--color-ink-1) 0%,
+    var(--color-ink-1) 30%,
     var(--color-accent-strong) 42%,
     var(--color-accent) 50%,
     var(--color-accent-grad) 58%,
-    var(--color-ink-1, var(--textSecondary)) 70%,
-    var(--color-ink-1, var(--textSecondary)) 100%
+    var(--color-ink-1) 70%,
+    var(--color-ink-1) 100%
   );
   background-size: 300px 100%;
   background-repeat: repeat-x;
@@ -149,13 +163,13 @@ html.dark :is(#listing, .fb-listing) .item .item__name-text.is-moving,
 html.dark :is(#listing, .fb-listing) .item .name.is-moving {
   background-image: linear-gradient(
     100deg,
-    var(--color-ink-1, var(--textSecondary)) 0%,
-    var(--color-ink-1, var(--textSecondary)) 30%,
+    var(--color-ink-1) 0%,
+    var(--color-ink-1) 30%,
     var(--color-accent-grad) 42%,
     var(--color-accent-ink) 50%,
     var(--color-accent-grad) 58%,
-    var(--color-ink-1, var(--textSecondary)) 70%,
-    var(--color-ink-1, var(--textSecondary)) 100%
+    var(--color-ink-1) 70%,
+    var(--color-ink-1) 100%
   );
 }
 
@@ -176,11 +190,7 @@ html.dark :is(#listing, .fb-listing) .item .name.is-moving {
     animation: none;
     background-image: none;
     -webkit-text-fill-color: currentColor;
-    color: var(--color-accent, #6e72d9);
-  }
-  html.dark :is(#listing, .fb-listing) .item .item__name-text.is-moving,
-  html.dark :is(#listing, .fb-listing) .item .name.is-moving {
-    color: #a5b0ff;
+    color: var(--color-accent-ink);
   }
 }
 
@@ -225,16 +235,16 @@ html.dark :is(#listing, .fb-listing) .item .name.is-moving {
   font-size: 13px;
   font-weight: 500;
   letter-spacing: -0.005em;
-  color: var(--color-ink-1, var(--textSecondary));
+  color: var(--color-ink-1);
   /* Subtle visual hint that the field is editable without adding chrome */
-  box-shadow: inset 0 -1px 0 var(--color-accent, #6e72d9);
+  box-shadow: var(--underline-accent-thin);
   border-radius: 0;
 }
 
 :is(#listing, .fb-listing) .item__name-compact-meta {
   display: none;
   font-size: 11px;
-  color: var(--color-ink-3, var(--textPrimary));
+  color: var(--color-ink-3);
   font-variant-numeric: tabular-nums;
   line-height: 1.3;
   margin-top: 1px;
@@ -246,7 +256,7 @@ html.dark :is(#listing, .fb-listing) .item .name.is-moving {
 :is(#listing, .fb-listing) .item .size,
 :is(#listing, .fb-listing) .item .modified {
   font-size: 12px;
-  color: var(--color-ink-2, var(--textPrimary));
+  color: var(--color-ink-2);
   font-variant-numeric: tabular-nums;
 }
 
@@ -255,7 +265,7 @@ html.dark :is(#listing, .fb-listing) .item .name.is-moving {
 :is(#listing, .fb-listing).list .item__modified,
 :is(#listing, .fb-listing).list .item__size {
   display: block;
-  line-height: 36px;
+  line-height: 42px;
   text-align: center;
   white-space: nowrap;
   overflow: hidden;
@@ -308,10 +318,10 @@ html.dark :is(#listing, .fb-listing) .item .name.is-moving {
   width: 14px;
   height: 14px;
   border-radius: var(--radius-xs);
-  border: 1px solid var(--color-line-strong, var(--borderSecondary));
+  border: 1px solid var(--color-line-strong);
   /* An empty checkbox sits on a soft elevated fill (not plain white) so it
      reads as a real control against the row even when unchecked. */
-  background: var(--color-elevated, var(--surfacePrimary));
+  background: var(--color-elevated);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -323,32 +333,14 @@ html.dark :is(#listing, .fb-listing) .item .name.is-moving {
 :is(#listing, .fb-listing)
   .item:hover
   .item__checkbox:not(.item__checkbox--checked) {
-  border-color: var(--color-ink-3, var(--iconTertiary));
+  border-color: var(--color-ink-3);
 }
 
 .item__checkbox--checked {
-  background: var(--color-accent, var(--accent));
-  border-color: var(--color-accent, var(--accent));
-  color: white;
-  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.06);
-}
-
-.item__checkbox--indeterminate {
-  background: var(--color-accent, var(--accent));
-  border-color: var(--color-accent, var(--accent));
-  position: relative;
-}
-
-.item__checkbox--indeterminate::after {
-  content: "";
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: 6px;
-  height: 1.5px;
-  background: white;
-  border-radius: 1px;
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: var(--color-on-accent);
+  box-shadow: var(--shadow-1);
 }
 
 /* Header select-all checkbox is interactive */
@@ -357,30 +349,23 @@ html.dark :is(#listing, .fb-listing) .item .name.is-moving {
 }
 
 :is(#listing, .fb-listing).list .item.header .item__checkbox:hover {
-  border-color: var(--color-ink-3, var(--iconTertiary));
+  border-color: var(--color-ink-3);
 }
 
 /* Icon squircle */
 .item__icon {
   width: 28px;
   height: 28px;
-  border-radius: var(--radius-md, 8px);
+  border-radius: var(--radius-md);
   display: flex;
   align-items: center;
   justify-content: center;
   overflow: hidden;
   flex-shrink: 0;
   position: relative;
-  /* Vivid tiles: the per-type Tailwind class paints a saturated background-
-     color; this white→transparent sheen overlays it for a gradient "app
-     icon" depth (works for any hue), plus a soft lift. Hidden behind image
-     thumbnails (the <img> paints over it). */
-  background-image: linear-gradient(
-    140deg,
-    rgba(255, 255, 255, 0.3),
-    rgba(255, 255, 255, 0) 60%
-  );
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16);
+  /* Flat kind tile (.kind-* sets the colours); image thumbnails paint over
+     it. */
+  background-image: none;
 }
 
 /* Spring-load progress ring (F6) — overlays the folder icon during a
@@ -401,13 +386,13 @@ html.dark :is(#listing, .fb-listing) .item .name.is-moving {
   /* 2.1 #9: vivid blue (was white) so the countdown ring stands out from the
      white folder glyph inside the amber tile. The dark drop-shadow keeps it
      legible on any folder/icon colour. */
-  stroke: var(--c-blue, #2563eb);
+  stroke: var(--c-blue);
   transition: stroke-dashoffset 60ms linear;
-  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.55));
+  filter: drop-shadow(0 0 2px var(--media-chrome));
 }
 /* Subtle ring around the row itself so users see *which* row is loading. */
 .item.item--spring-loaded {
-  background: var(--color-accent-soft, rgba(110, 114, 217, 0.08));
+  background: var(--color-accent-soft);
 }
 /* 2.4.0 Stage 1: rows sitting on the clipboard as a CUT render dimmed (the
    Finder-style "armed for move" affordance) until pasted or disarmed (Esc).
@@ -427,6 +412,51 @@ html.dark :is(#listing, .fb-listing) .item .name.is-moving {
   width: 52px;
   height: 52px;
   transform: translate(-50%, -50%);
+}
+
+/* 3.4: video watched tick + resume progress, pinned to the tile. */
+.item__watched {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  z-index: 1;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--status-success-fill);
+  color: var(--media-ink);
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 12px;
+  text-align: center;
+  box-shadow: var(--ring-gap-surface);
+  pointer-events: none;
+}
+.item__progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+  height: 3px;
+  background: var(--media-chrome-soft);
+  pointer-events: none;
+}
+.item__progress-fill {
+  display: block;
+  height: 100%;
+  background: var(--color-accent);
+}
+:is(#listing, .fb-listing).mosaic .item__watched {
+  right: 6px;
+  bottom: 6px;
+  width: 20px;
+  height: 20px;
+  font-size: 12px;
+  line-height: 20px;
+}
+:is(#listing, .fb-listing).mosaic .item__progress {
+  height: 4px;
 }
 
 /* Default: inner wrapper is layout-transparent (list & grid use icon directly).
@@ -482,10 +512,10 @@ html.dark :is(#listing, .fb-listing) .item .name.is-moving {
 .item__fav-btn {
   width: 24px;
   height: 24px;
-  border-radius: var(--radius-sm, 6px);
+  border-radius: var(--radius-sm);
   border: 0;
   background: transparent;
-  color: var(--color-ink-3, var(--iconTertiary));
+  color: var(--color-ink-3);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -506,8 +536,8 @@ html.dark :is(#listing, .fb-listing) .item .name.is-moving {
 
 .item__actions-btn:hover,
 .item__fav-btn:hover {
-  background: var(--color-elevated, var(--surfaceSecondary));
-  color: var(--color-ink-1, var(--textSecondary));
+  background: var(--color-elevated);
+  color: var(--color-ink-1);
 }
 
 /* v2.7 a11y: the row/tile action buttons are hover-revealed (opacity 0 at
@@ -517,7 +547,7 @@ html.dark :is(#listing, .fb-listing) .item .name.is-moving {
 .item__actions-btn:focus-visible,
 .item__fav-btn:focus-visible {
   opacity: 1;
-  outline: 2px solid var(--color-accent-ring, rgba(110, 114, 217, 0.3));
+  outline: 2px solid var(--color-accent-ring);
   outline-offset: 1px;
 }
 
@@ -528,12 +558,12 @@ html.dark :is(#listing, .fb-listing) .item .name.is-moving {
   opacity: 1 !important;
   /* Dusty favorite gold (v2.7) — --c-amber tracks the sidebar/drawer stars
      in both themes. */
-  color: var(--c-amber, #cf9b3f);
+  color: var(--c-amber);
 }
 
 .item__fav-btn--active:hover {
-  color: var(--c-amber, #cf9b3f);
-  background: color-mix(in srgb, var(--c-amber, #cf9b3f) 14%, transparent);
+  color: var(--c-amber);
+  background: color-mix(in srgb, var(--c-amber) 14%, transparent);
 }
 
 /* v2.7 quick actions (Share / Download on file tiles): grid + gallery only —
@@ -593,12 +623,12 @@ html.dark :is(#listing, .fb-listing) .item .name.is-moving {
 :is(#listing, .fb-listing).list .item {
   grid-template-columns: 28px minmax(0, 1fr) 120px 80px 32px;
   gap: 12px;
-  /* Calm Minimal: denser 36px row (+ 2px×2 margin = a 40px scroller slot, paired
-     with :min-item-size="40"). Was 40px row / 44px slot. */
-  height: 36px;
+  /* Soft native (Decision 8): one comfortable density, a 44px row pitch —
+     42px row + 1px above and below, paired with :min-item-size="44". */
+  height: 42px;
   padding: 0 6px;
-  margin: 2px 0;
-  border-radius: var(--radius-md, 8px);
+  margin: 1px 0;
+  border-radius: var(--radius-md);
   align-items: center;
 }
 
@@ -608,7 +638,7 @@ html.dark :is(#listing, .fb-listing) .item .name.is-moving {
 }
 
 :is(#listing, .fb-listing).list .item:hover {
-  background: var(--color-hover, var(--hover));
+  background: var(--color-hover);
 }
 
 /* Column header — same 5-col grid as rows. Transparent so it blends into the
@@ -626,8 +656,8 @@ html.dark :is(#listing, .fb-listing) .item .name.is-moving {
      directly against the line. */
   margin: 0;
   border-radius: 0;
-  border-top: 1px solid var(--color-line, var(--borderPrimary));
-  border-bottom: 1px solid var(--color-line, var(--borderPrimary));
+  border-top: 1px solid var(--color-line);
+  border-bottom: 1px solid var(--color-line);
   cursor: default;
   position: sticky;
   top: 0;
@@ -640,7 +670,7 @@ html.dark :is(#listing, .fb-listing) .item .name.is-moving {
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: var(--color-ink-3, var(--textPrimary));
+  color: var(--color-ink-3);
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -654,7 +684,7 @@ html.dark :is(#listing, .fb-listing) .item .name.is-moving {
 }
 
 :is(#listing, .fb-listing).list .item.header p:hover {
-  color: var(--color-ink-1, var(--textSecondary));
+  color: var(--color-ink-1);
 }
 
 :is(#listing, .fb-listing).list .item.header svg {
@@ -672,7 +702,7 @@ html.dark :is(#listing, .fb-listing) .item .name.is-moving {
 /* Thin divider between folders and files in list mode */
 .folder-file-divider {
   height: 1px;
-  background: var(--color-line, var(--borderPrimary));
+  background: var(--color-line);
   margin: 8px 6px;
 }
 
@@ -703,7 +733,7 @@ html.dark :is(#listing, .fb-listing) .item .name.is-moving {
    former direct-child `> div`. */
 :is(#listing, .fb-listing).mosaic .listing-section {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
   gap: 12px;
 }
 
@@ -726,9 +756,9 @@ html.dark :is(#listing, .fb-listing) .item .name.is-moving {
   position: relative;
   padding: 0;
   overflow: hidden;
-  background: var(--color-surface, var(--surfacePrimary));
-  border: 1px solid var(--color-line, var(--borderPrimary));
-  border-radius: var(--radius-md, 8px);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
   cursor: pointer;
   transition:
     border-color var(--dur-base) ease,
@@ -738,16 +768,12 @@ html.dark :is(#listing, .fb-listing) .item .name.is-moving {
 }
 
 :is(#listing, .fb-listing).mosaic .item:hover {
-  border-color: var(--color-line-strong, var(--borderSecondary));
+  border-color: var(--color-line-strong);
   /* Subtle lift: the tile rises a touch with a slightly deeper shadow so the
      grid/gallery feels tactile on hover. (prefers-reduced-motion makes this
      instant via the global transition-duration override.) */
   transform: translateY(-2px);
-  box-shadow: 0 10px 20px -8px rgba(0, 0, 0, 0.16);
-}
-
-html.dark :is(#listing, .fb-listing).mosaic .item:hover {
-  box-shadow: 0 10px 22px -8px rgba(0, 0, 0, 0.5);
+  box-shadow: var(--shadow-2);
 }
 
 :is(#listing, .fb-listing).mosaic .item.header {
@@ -788,17 +814,17 @@ html.dark :is(#listing, .fb-listing).mosaic .item:hover {
    was the reported near-overlap on mobile). Frost it so it reads over both
    tinted icons and photo thumbnails, mirroring the action button treatment. */
 :is(#listing, .fb-listing).mosaic:not(.gallery) .item__select .item__checkbox {
-  background: color-mix(in srgb, var(--color-surface, #fff) 82%, transparent);
+  background: color-mix(in srgb, var(--color-surface) 82%, transparent);
   -webkit-backdrop-filter: blur(4px);
   backdrop-filter: blur(4px);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+  box-shadow: var(--shadow-1);
 }
 
 :is(#listing, .fb-listing).mosaic:not(.gallery)
   .item__select
   .item__checkbox--checked {
-  background: var(--color-accent, var(--accent));
-  border-color: var(--color-accent, var(--accent));
+  background: var(--color-accent);
+  border-color: var(--color-accent);
 }
 
 :is(#listing, .fb-listing).mosaic .item__actions-btn {
@@ -808,18 +834,18 @@ html.dark :is(#listing, .fb-listing).mosaic .item:hover {
      white (rgba(255,255,255,0.8)) read as a bright button on dark tiles
      and didn't match the app's surface styling. color-mix with the
      surface token frosts white in light mode and near-black in dark. */
-  background: color-mix(in srgb, var(--color-surface, #fff) 82%, transparent);
+  background: color-mix(in srgb, var(--color-surface) 82%, transparent);
   -webkit-backdrop-filter: blur(4px);
   backdrop-filter: blur(4px);
-  border: 1px solid var(--color-line, var(--borderPrimary));
-  border-radius: var(--radius-sm, 6px);
-  color: var(--color-ink-3, var(--textPrimary));
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
+  color: var(--color-ink-3);
   opacity: 1;
 }
 
 :is(#listing, .fb-listing).mosaic .item__actions-btn:hover {
-  background: var(--color-elevated, var(--surfaceSecondary));
-  color: var(--color-ink-1, var(--textSecondary));
+  background: var(--color-elevated);
+  color: var(--color-ink-1);
 }
 
 /* ── Name wrapper (holds the media block + the footer name) ── */
@@ -829,55 +855,6 @@ html.dark :is(#listing, .fb-listing).mosaic .item:hover {
   margin: 0;
 }
 
-/* ── C. Media block: full tile width, fixed 16:10, content centered ──
-   Images / video / audio / pdf thumbnails cover it; other files + folders
-   show their tinted icon centered on the block (the colored bg comes from
-   iconColorClass). Scoped :not(.gallery) so the gallery's full-bleed 4:3
-   icon rules are left entirely untouched. */
-:is(#listing, .fb-listing).mosaic:not(.gallery) .item__icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  aspect-ratio: 16 / 10;
-  height: auto;
-  margin: 0;
-  border-radius: 0;
-  overflow: hidden;
-  /* The shared squircle drop-shadow would cast a faint line between the media
-     and the footer; the card border + footer already provide the structure. */
-  box-shadow: none;
-}
-
-:is(#listing, .fb-listing).mosaic:not(.gallery) .item__icon svg {
-  width: 40px;
-  height: 40px;
-}
-
-:is(#listing, .fb-listing).mosaic:not(.gallery) .item__icon img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-/* ── D. Footer: filename (padded text block under the media) ── */
-:is(#listing, .fb-listing).mosaic:not(.gallery) .item__name-stack {
-  display: block;
-  padding: 8px 10px 0;
-}
-
-:is(#listing, .fb-listing).mosaic:not(.gallery) .item__name-text {
-  display: block;
-  width: 100%;
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 1.3;
-  color: var(--color-ink-1, var(--textSecondary));
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 /* Tag dots are hidden in the grid + gallery: they'd clutter the compact card
    and there's no Modified column to anchor against. Tags still appear in the
    list view (as dots) and the details pane. */
@@ -885,19 +862,7 @@ html.dark :is(#listing, .fb-listing).mosaic .item:hover {
   display: none;
 }
 
-/* ── E. Footer: meta line "size · modified" ─────────────── */
-:is(#listing, .fb-listing).mosaic:not(.gallery) .item__meta {
-  display: flex;
-  align-items: baseline;
-  width: 100%;
-  padding: 1px 10px 10px;
-  font-size: 11px;
-  color: var(--color-ink-3, var(--textPrimary));
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  overflow: hidden;
-}
-
+/* Size and modified line (the gallery shows both; Icons only the size). */
 :is(#listing, .fb-listing).mosaic .item__meta .item__size {
   order: 1;
 }
@@ -926,6 +891,102 @@ html.dark :is(#listing, .fb-listing).mosaic .item:hover {
   margin: 0;
 }
 
+/* ── Icons view (Phase 6, 4.3) ───────────────────────────────
+   Soft native tiles: no card, a 72px kind tile or thumbnail centred over a
+   two-line name and the size. Every tile has the same fixed height so the
+   windowing maths in useListingGrid (GRID_TILE_H) stays exact. */
+:is(#listing, .fb-listing).mosaic:not(.gallery) .item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 156px;
+  padding: 10px 6px 8px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-lg);
+}
+:is(#listing, .fb-listing).mosaic:not(.gallery) .item:hover {
+  background: var(--color-hover);
+  border-color: transparent;
+  transform: none;
+  box-shadow: none;
+}
+:is(#listing, .fb-listing).mosaic:not(.gallery) .item[aria-selected="true"] {
+  border-color: var(--color-accent-ring) !important;
+}
+:is(#listing, .fb-listing).mosaic:not(.gallery) .item__name {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+}
+:is(#listing, .fb-listing).mosaic:not(.gallery) .item__icon {
+  width: 72px;
+  height: 72px;
+  aspect-ratio: auto;
+  border-radius: var(--radius-lg);
+}
+:is(#listing, .fb-listing).mosaic:not(.gallery) .item__icon svg {
+  width: 30px;
+  height: 30px;
+}
+:is(#listing, .fb-listing).mosaic:not(.gallery) .item__name-stack {
+  width: 100%;
+  padding: 8px 0 0;
+  text-align: center;
+}
+:is(#listing, .fb-listing).mosaic:not(.gallery) .item__name-text {
+  width: 100%;
+  font-weight: 500;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  max-height: 2.6em;
+  font-size: var(--type-small);
+  line-height: 1.3;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+:is(#listing, .fb-listing).mosaic:not(.gallery) .item__name-glyph {
+  display: inline;
+}
+:is(#listing, .fb-listing).mosaic:not(.gallery) .item__name-base,
+:is(#listing, .fb-listing).mosaic:not(.gallery) .item__name-ext {
+  white-space: normal;
+  overflow: visible;
+}
+:is(#listing, .fb-listing).mosaic:not(.gallery) .item__meta {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  padding: 2px 0 0;
+  font-size: 11px;
+  color: var(--color-ink-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+}
+:is(#listing, .fb-listing).mosaic:not(.gallery) .item__meta .item__modified {
+  display: none;
+}
+:is(#listing, .fb-listing).mosaic:not(.gallery)
+  .item[data-dir="true"]
+  .item__meta
+  .item__size {
+  display: block;
+}
+:is(#listing, .fb-listing).mosaic:not(.gallery) .item__select {
+  top: 6px;
+  left: 6px;
+}
+:is(#listing, .fb-listing).mosaic:not(.gallery) .item__actions {
+  top: 6px;
+  right: 6px;
+}
+
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
  *  GALLERY  —  Stage 6 — matches mockup-gallery.html
  *
@@ -941,7 +1002,6 @@ html.dark :is(#listing, .fb-listing).mosaic .item:hover {
 :is(#listing, .fb-listing).mosaic.gallery .listing-section {
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
 }
-
 
 /* Calm Minimal: the folder section shares the SAME track width as the file
    section (both minmax(220px) from rule A) so folder + file tiles are the same
@@ -1008,7 +1068,7 @@ html.dark :is(#listing, .fb-listing).mosaic .item:hover {
   color: var(--color-accent-ink);
 }
 :is(#listing, .fb-listing).mosaic.gallery .item[data-dir="true"] .item__icon {
-  background-color: rgb(var(--accent-rgb) / 0.16);
+  background-color: var(--color-accent-soft);
   background-image: none;
   box-shadow: none;
 }
@@ -1024,11 +1084,8 @@ html.dark :is(#listing, .fb-listing).mosaic .item:hover {
   width: 64px;
   height: 64px;
   border-radius: var(--radius-lg);
-  background: var(--color-surface, #fff);
-  box-shadow:
-    inset 0 0 0 1px rgba(0, 0, 0, 0.06),
-    0 1px 2px rgba(0, 0, 0, 0.04),
-    0 2px 6px -2px rgba(0, 0, 0, 0.06);
+  background: var(--color-surface);
+  box-shadow: var(--ring-line-inset), var(--shadow-1);
 }
 
 :is(#listing, .fb-listing).mosaic.gallery
@@ -1052,12 +1109,7 @@ html.dark :is(#listing, .fb-listing).mosaic .item:hover {
   left: 0;
   right: 0;
   padding: 28px 12px 20px;
-  background: linear-gradient(
-    to top,
-    rgba(0, 0, 0, 0.7) 0%,
-    rgba(0, 0, 0, 0.3) 50%,
-    transparent 100%
-  );
+  background: var(--media-fade);
   color: white;
   font-size: 12px;
   font-weight: 500;
@@ -1082,7 +1134,7 @@ html.dark :is(#listing, .fb-listing).mosaic .item:hover {
   align-items: baseline;
   min-width: 0;
   font-size: 10px;
-  color: rgba(255, 255, 255, 0.7);
+  color: var(--media-ink-2);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   overflow: hidden;
@@ -1098,6 +1150,12 @@ html.dark :is(#listing, .fb-listing).mosaic .item:hover {
 :is(#listing, .fb-listing).mosaic.gallery .item__meta .item__modified {
   order: 2;
   display: inline;
+}
+
+/* The size and date take the overlay's colour: a list-view colour on them
+   left dark text on the dark fade of an image in the light theme. */
+:is(#listing, .fb-listing).mosaic.gallery .item__meta > * {
+  color: inherit;
 }
 
 /* Tight separator — single spaces around · (matches mockup natural-text spacing) */
@@ -1118,24 +1176,19 @@ html.dark :is(#listing, .fb-listing).mosaic .item:hover {
 :is(#listing, .fb-listing).mosaic.gallery
   .item:not([data-dir="true"]):not([data-type="image"]):not([data-type="video"])
   .item__name-text {
-  background: linear-gradient(
-    to top,
-    rgba(0, 0, 0, 0.35) 0%,
-    rgba(0, 0, 0, 0.1) 50%,
-    transparent 100%
-  );
-  color: var(--color-ink-1, var(--textSecondary));
+  background: var(--media-fade-soft);
+  color: var(--color-ink-1);
 }
 
 :is(#listing, .fb-listing).mosaic.gallery
   .item:not([data-dir="true"]):not([data-type="image"]):not([data-type="video"])
   .item__meta {
-  color: var(--color-ink-3, var(--textPrimary));
+  color: var(--color-ink-3);
 }
 
 /* ── E. Corner controls: dark/translucent on tinted bg ───── */
 :is(#listing, .fb-listing).mosaic.gallery .item__actions-btn {
-  background: rgba(0, 0, 0, 0.4);
+  background: var(--media-chrome);
   -webkit-backdrop-filter: blur(4px);
   backdrop-filter: blur(4px);
   border: 0;
@@ -1143,13 +1196,18 @@ html.dark :is(#listing, .fb-listing).mosaic .item:hover {
 }
 
 :is(#listing, .fb-listing).mosaic.gallery .item__actions-btn:hover {
-  background: rgba(0, 0, 0, 0.6);
-  color: white;
+  background: var(--media-chrome-strong);
+  color: var(--media-ink);
 }
 
-:is(#listing, .fb-listing).mosaic.gallery .item__select .item__checkbox {
-  background: rgba(0, 0, 0, 0.3);
-  border-color: rgba(255, 255, 255, 0.7);
+/* Only over a picture: folder and document tiles are light, where the
+   dark chrome read as a solid grey block, so they keep the normal box. */
+:is(#listing, .fb-listing).mosaic.gallery
+  .item:is([data-type="image"], [data-type="video"])
+  .item__select
+  .item__checkbox {
+  background: var(--media-chrome-soft);
+  border-color: var(--media-ink-2);
   -webkit-backdrop-filter: blur(4px);
   backdrop-filter: blur(4px);
 }
@@ -1157,15 +1215,23 @@ html.dark :is(#listing, .fb-listing).mosaic .item:hover {
 :is(#listing, .fb-listing).mosaic.gallery
   .item__select
   .item__checkbox--checked {
-  background: var(--color-accent, var(--accent));
-  border-color: var(--color-accent, var(--accent));
+  background: var(--color-accent);
+  border-color: var(--color-accent);
 }
 
-/* Selected tile: 2px accent border + 2px outer ring (matches mockup `border-2 ring-2`) */
+/* Soft native (Phase 6, 4.4): larger corners, no lift on hover, and the
+   same accent edge as a selected Icons tile — a 1px accent border plus a
+   soft outer ring, so the photo itself isn't cropped by a thick frame. */
+:is(#listing, .fb-listing).mosaic.gallery .item {
+  border-radius: var(--radius-lg);
+}
+:is(#listing, .fb-listing).mosaic.gallery .item:hover {
+  transform: none;
+  box-shadow: var(--shadow-1);
+}
 :is(#listing, .fb-listing).mosaic.gallery .item[aria-selected="true"] {
-  border-width: 2px !important;
-  border-color: var(--color-accent, var(--accent)) !important;
-  box-shadow: 0 0 0 2px var(--color-accent-ring, var(--accent-ring)) !important;
+  border-color: var(--color-accent) !important;
+  box-shadow: var(--ring-selected) !important;
 }
 
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
@@ -1200,7 +1266,7 @@ html.dark :is(#listing, .fb-listing).mosaic .item:hover {
   height: auto;
   aspect-ratio: 16 / 10;
   border-radius: 0;
-  background-color: rgb(var(--accent-rgb) / 0.16);
+  background-color: var(--color-accent-soft);
   background-image: none;
   box-shadow: none;
 }
@@ -1227,7 +1293,7 @@ html.dark :is(#listing, .fb-listing).mosaic .item:hover {
   inset: auto;
   padding: 0;
   background: none;
-  color: var(--color-ink-1, var(--textSecondary));
+  color: var(--color-ink-1);
   font-size: 13px;
   font-weight: 500;
   line-height: 1.3;
@@ -1245,7 +1311,7 @@ html.dark :is(#listing, .fb-listing).mosaic .item:hover {
   margin: 0;
   padding: 1px 10px 10px;
   font-size: 11px;
-  color: var(--color-ink-3, var(--textPrimary));
+  color: var(--color-ink-3);
   z-index: auto;
   pointer-events: auto;
 }
@@ -1266,13 +1332,13 @@ html.dark :is(#listing, .fb-listing).mosaic .item:hover {
 :is(#listing, .fb-listing).mosaic:not(.gallery)
   .item[data-dir="true"]
   .item__icon {
-  background-color: rgb(var(--accent-rgb) / 0.16);
+  background-color: var(--color-accent-soft);
   color: var(--color-accent-ink);
 }
 
 /* Dark canvas needs a denser wash to keep the same perceived presence. */
 html.dark :is(#listing, .fb-listing).mosaic .item[data-dir="true"] .item__icon {
-  background-color: rgb(var(--accent-rgb) / 0.24);
+  background-color: var(--color-selected);
 }
 
 /* * * * * * * * * * * * * *
@@ -1285,12 +1351,12 @@ html.dark :is(#listing, .fb-listing).mosaic .item[data-dir="true"] .item__icon {
 
 /* Full accent ring around selected row, follows the row's rounded corners */
 :is(#listing, .fb-listing).list .item[aria-selected="true"] {
-  box-shadow: inset 0 0 0 1px var(--color-accent-ring, var(--accent-ring));
+  box-shadow: var(--ring-selected-inset);
 }
 
 :is(#listing, .fb-listing).mosaic .item[aria-selected="true"] {
-  border-color: var(--color-accent, var(--accent)) !important;
-  box-shadow: 0 0 0 2px var(--color-accent-ring, var(--accent-ring));
+  border-color: var(--color-accent) !important;
+  box-shadow: var(--ring-selected);
 }
 
 /* * * * * * * * * * * * * *
@@ -1319,12 +1385,12 @@ html.dark :is(#listing, .fb-listing).mosaic .item[data-dir="true"] .item__icon {
   max-width: calc(100% - 2em);
   /* Use the inverse-surface token so the pill stays dark in BOTH themes
      (var(--color-ink-1) flips to white in dark mode, which was the bug). */
-  background-color: var(--color-inverse-surface, #18181b);
+  background-color: var(--color-inverse-surface);
   padding: 6px 6px 6px 16px;
-  border-radius: var(--radius-full, 9999px);
+  border-radius: var(--radius-full);
   box-shadow:
-    var(--shadow-lg, 0 10px 15px -3px rgba(0, 0, 0, 0.15)),
-    0 0 0 1px rgba(255, 255, 255, 0.05);
+    var(--shadow-2),
+    0 0 0 1px var(--media-line);
   transition: bottom 0.25s cubic-bezier(0.4, 0, 0.2, 1);
   color: white;
 }
@@ -1344,7 +1410,7 @@ html.dark :is(#listing, .fb-listing).mosaic .item[data-dir="true"] .item__icon {
 #multiple-selection .multiple-selection__divider {
   width: 1px;
   height: 18px;
-  background: rgba(255, 255, 255, 0.18);
+  background: var(--media-line);
   margin: 0 4px;
   flex-shrink: 0;
 }
@@ -1352,7 +1418,7 @@ html.dark :is(#listing, .fb-listing).mosaic .item[data-dir="true"] .item__icon {
 #multiple-selection button {
   height: 30px;
   padding: 0 12px;
-  border-radius: var(--radius-full, 9999px);
+  border-radius: var(--radius-full);
   background: transparent;
   border: 0;
   color: white;
@@ -1370,11 +1436,11 @@ html.dark :is(#listing, .fb-listing).mosaic .item[data-dir="true"] .item__icon {
 }
 
 #multiple-selection button:hover {
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--media-hover);
 }
 
 #multiple-selection button.multiple-selection__danger:hover {
-  background: rgba(176, 96, 96, 0.2);
+  background: var(--status-danger-soft);
   color: var(--status-danger);
 }
 
@@ -1487,14 +1553,10 @@ html.dark :is(#listing, .fb-listing).mosaic .item[data-dir="true"] .item__icon {
   gap: 8px;
   padding: 10px 14px;
   flex-shrink: 0;
-  border-bottom: 1px solid var(--color-line, #ececec);
+  border-bottom: 1px solid var(--color-line);
 }
 /* Empty flexible filler that pushes the action cluster to the right now that
    the breadcrumb has moved to the bottom bar. */
-.compare-head__spacer {
-  flex: 1 1 auto;
-  min-width: 0;
-}
 /* Current-folder details in the split header — name + item count — so each
    pane's header carries context (the breadcrumb is at the bottom). Fills the
    space the spacer used to, keeping the actions right-aligned; truncates. */
@@ -1510,7 +1572,7 @@ html.dark :is(#listing, .fb-listing).mosaic .item[data-dir="true"] .item__icon {
   min-width: 0;
   font-size: 13px;
   font-weight: 600;
-  color: var(--color-ink-1, #18181b);
+  color: var(--color-ink-1);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1518,7 +1580,7 @@ html.dark :is(#listing, .fb-listing).mosaic .item[data-dir="true"] .item__icon {
 .compare-head__count {
   flex-shrink: 0;
   font-size: 12px;
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
   white-space: nowrap;
 }
 .compare-head__actions {
@@ -1531,7 +1593,7 @@ html.dark :is(#listing, .fb-listing).mosaic .item[data-dir="true"] .item__icon {
   width: 1px;
   height: 18px;
   margin: 0 2px;
-  background: var(--color-line, #ececec);
+  background: var(--color-line);
 }
 .compare-btn {
   height: 28px;
@@ -1541,10 +1603,10 @@ html.dark :is(#listing, .fb-listing).mosaic .item[data-dir="true"] .item__icon {
   align-items: center;
   justify-content: center;
   gap: 5px;
-  border-radius: 7px;
-  border: 1px solid var(--color-line, #ececec);
-  background: var(--color-surface, #fff);
-  color: var(--color-ink-2, #52525b);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-line);
+  background: var(--color-surface);
+  color: var(--color-ink-2);
   font: inherit;
   font-size: 12px;
   cursor: pointer;
@@ -1553,15 +1615,12 @@ html.dark :is(#listing, .fb-listing).mosaic .item[data-dir="true"] .item__icon {
     color 0.12s ease;
 }
 .compare-btn:hover:not(:disabled) {
-  background: var(--color-elevated, #f4f4f5);
-  color: var(--color-ink-1, #18181b);
+  background: var(--color-elevated);
+  color: var(--color-ink-1);
 }
 .compare-btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
-}
-.compare-btn__label {
-  font-size: 12px;
 }
 /* Close (X) button — always red so it reads as the destructive "close pane"
    control at rest, not only on hover. Double-class + the :not(:disabled) match
@@ -1596,12 +1655,12 @@ html.dark :is(#listing, .fb-listing).mosaic .item[data-dir="true"] .item__icon {
   border: 0;
   background: transparent;
   color: var(--c-blue);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
   transition: background-color 0.12s ease;
 }
 .compare-head__parent:hover:not(:disabled) {
-  background: var(--color-hover, rgba(24, 24, 27, 0.045));
+  background: var(--color-hover);
 }
 .compare-head__parent:disabled {
   opacity: 0.4;
@@ -1618,16 +1677,11 @@ html.dark :is(#listing, .fb-listing).mosaic .item[data-dir="true"] .item__icon {
   /* V2 #22: drive the highlight off --color-accent-ink (the base accent in
      light mode, a LIGHT lilac in dark) so the fill + ring pop on the dark
      canvas instead of reading as a muddy dark tint. */
-  outline: 2px solid var(--color-accent-ink, #6e72d9);
+  outline: 2px solid var(--color-accent-ink);
   outline-offset: -2px;
   border-radius: var(--radius-md);
-  background: color-mix(
-    in srgb,
-    var(--color-accent-ink, #6e72d9) 28%,
-    transparent
-  );
-  box-shadow: 0 0 0 4px
-    color-mix(in srgb, var(--color-accent-ink, #6e72d9) 20%, transparent);
+  background: color-mix(in srgb, var(--color-accent-ink) 28%, transparent);
+  box-shadow: var(--glow-accent);
 }
 /* V2 #22: the target folder's icon lifts/brightens so it's obvious you're
    dropping INTO it (not just near it). */
@@ -1652,23 +1706,17 @@ html.dark :is(#listing, .fb-listing).mosaic .item[data-dir="true"] .item__icon {
 }
 .fb-columns > .fb-primary,
 .fb-columns > .compare-pane,
-.fb-columns > .info-pane,
-.fb-columns > .info-pane-rail {
+.fb-columns > .info-pane--docked {
+  /* Soft native (Phase 6, 3.1): the content is a rounded panel on the
+     window, inset 10 px; split view and the details panel are panels too. */
   background: var(--color-surface);
   border: 1px solid var(--color-line);
-  border-radius: var(--radius-lg, 12px);
+  border-radius: var(--radius-xl);
   overflow: hidden;
-  box-shadow:
-    0 1px 2px rgba(20, 18, 28, 0.04),
-    0 4px 14px rgba(20, 18, 28, 0.05);
+  box-shadow: var(--shadow-1);
 }
-html.dark .fb-columns > .fb-primary,
-html.dark .fb-columns > .compare-pane,
-html.dark .fb-columns > .info-pane,
-html.dark .fb-columns > .info-pane-rail {
-  box-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.4),
-    0 6px 18px rgba(0, 0, 0, 0.3);
+.fb-columns > .info-pane--docked {
+  background: var(--color-panel);
 }
 
 /* Pane B is its own card now — the gap is the divider, so drop the old
@@ -1691,14 +1739,6 @@ html.dark .fb-columns > .info-pane-rail {
     box-shadow: none;
   }
 }
-@media (max-width: 1023px) {
-  .fb-columns > .info-pane {
-    border-radius: 0;
-    border: 0;
-    border-left: 1px solid var(--color-line);
-    box-shadow: none;
-  }
-}
 
 /* Mobile gallery tracks (v2.7.2): 220px tracks yield ONE enormous column on
    a phone — narrow them so the gallery reads 2-up. Lives at the END of the
@@ -1712,4 +1752,26 @@ html.dark .fb-columns > .info-pane-rail {
   :is(#listing, .fb-listing).mosaic.gallery .listing-section--dirs {
     grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   }
+}
+
+/* Phase 6, 3.x: wrappers that only carry ARIA grid roles; they mustn't
+   change the layout of the listing they wrap. */
+.listing-grid-role,
+:is(#listing, .fb-listing) .listing-grid-role,
+:is(#listing, .fb-listing).list > .listing-grid-role {
+  display: contents;
+}
+
+/* A listing that failed to load (Phase 6, 4.6): the error card sits inside
+   the content panel, centred, instead of filling the whole window. */
+.files-error .error-page {
+  min-height: 0;
+  flex: 1;
+  background: transparent;
+}
+.files-error .error-page__card {
+  box-shadow: none;
+}
+.files-error > header {
+  background: transparent;
 }

@@ -39,17 +39,12 @@
       </div>
     </div>
     <div class="cpw__actions">
-      <button
-        type="button"
-        class="cpw__btn cpw__btn--ghost"
-        :disabled="submitting"
-        @click="cancel"
-      >
+      <UiButton size="sm" :disabled="submitting" @click="cancel">
         {{ t("buttons.cancel") }}
-      </button>
-      <button
-        type="button"
-        class="cpw__btn cpw__btn--primary"
+      </UiButton>
+      <UiButton
+        variant="primary"
+        size="sm"
         :disabled="password === '' || submitting"
         @click="submit"
       >
@@ -60,12 +55,13 @@
           class="cpw__spin"
         />
         <span>{{ submitting ? "Verifying…" : t("buttons.ok") }}</span>
-      </button>
+      </UiButton>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import UiButton from "@/components/ui/UiButton.vue";
 import { nextTick, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { useLayoutStore } from "@/stores/layout";
@@ -132,12 +128,10 @@ const cancel = () => {
 .cpw {
   width: 100%;
   max-width: 420px;
-  background: var(--color-surface, #fff);
-  border: 1px solid var(--color-line, #ececec);
-  border-radius: 12px;
-  box-shadow:
-    0 24px 48px -12px rgba(0, 0, 0, 0.25),
-    0 0 0 1px rgba(0, 0, 0, 0.04);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-2);
   overflow: hidden;
 }
 
@@ -150,9 +144,9 @@ const cancel = () => {
 .cpw__icon {
   width: 36px;
   height: 36px;
-  border-radius: 10px;
-  background: var(--color-accent-soft, rgba(110, 114, 217, 0.1));
-  color: var(--color-accent, #6e72d9);
+  border-radius: var(--radius-md);
+  background: var(--color-accent-soft);
+  color: var(--color-accent-ink);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -175,7 +169,7 @@ const cancel = () => {
 .cpw__title {
   font-size: 15px;
   font-weight: 600;
-  color: var(--color-ink-1, #18181b);
+  color: var(--color-ink-1);
   margin: 0;
   letter-spacing: -0.005em;
 }
@@ -184,19 +178,19 @@ const cancel = () => {
   margin: 4px 0 12px;
   font-size: 13px;
   line-height: 1.45;
-  color: var(--color-ink-2, #52525b);
+  color: var(--color-ink-2);
 }
 
 .cpw__input {
   width: 100%;
   height: 34px;
   padding: 0 10px;
-  border: 1px solid var(--color-line, #ececec);
-  border-radius: 6px;
-  background: var(--color-surface, #fff);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
   font: inherit;
   font-size: 13px;
-  color: var(--color-ink-1, #18181b);
+  color: var(--color-ink-1);
   outline: none;
   transition:
     border-color 0.1s ease,
@@ -204,23 +198,23 @@ const cancel = () => {
 }
 
 .cpw__input:focus {
-  border-color: var(--color-accent, #6e72d9);
-  box-shadow: 0 0 0 3px var(--color-accent-ring, rgba(110, 114, 217, 0.3));
+  border-color: var(--color-accent);
+  box-shadow: var(--focus-halo);
 }
 
 .cpw__input.is-error {
   border-color: var(--status-danger-fill);
-  box-shadow: 0 0 0 3px var(--status-danger-soft);
+  box-shadow: var(--focus-halo-soft);
 }
 
 .cpw__input.is-error:focus {
   border-color: var(--status-danger-fill);
-  box-shadow: 0 0 0 3px rgba(176, 96, 96, 0.25);
+  box-shadow: var(--focus-halo-soft);
 }
 
 .cpw__input:disabled {
-  background: var(--color-canvas, #fafaf9);
-  color: var(--color-ink-3, #a1a1aa);
+  background: var(--color-canvas);
+  color: var(--color-ink-3);
   cursor: not-allowed;
 }
 
@@ -236,58 +230,8 @@ const cancel = () => {
   justify-content: flex-end;
   gap: 8px;
   padding: 12px 14px;
-  border-top: 1px solid var(--color-line, #ececec);
-  background: var(--color-canvas, #fafaf9);
-}
-
-.cpw__btn {
-  height: 30px;
-  padding: 0 12px;
-  border-radius: 6px;
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  border: 1px solid transparent;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  transition:
-    background-color 0.1s ease,
-    border-color 0.1s ease,
-    color 0.1s ease;
-}
-
-.cpw__btn:focus-visible {
-  outline: 2px solid var(--color-accent-ring, rgba(110, 114, 217, 0.3));
-  outline-offset: 1px;
-}
-
-.cpw__btn--ghost {
-  background: var(--color-surface, #fff);
-  border-color: var(--color-line, #ececec);
-  color: var(--color-ink-2, #52525b);
-}
-
-.cpw__btn--ghost:hover:not(:disabled) {
-  background: var(--color-elevated, #f4f4f5);
-  color: var(--color-ink-1, #18181b);
-}
-
-.cpw__btn--primary {
-  background: var(--accent-gradient);
-  border-color: var(--color-accent, #6e72d9);
-  color: white;
-}
-
-.cpw__btn--primary:hover:not(:disabled) {
-  background: var(--accent-gradient-strong);
-  border-color: var(--color-accent-strong, #575cc7);
-}
-
-.cpw__btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+  border-top: 1px solid var(--color-line);
+  background: var(--color-canvas);
 }
 
 .cpw__spin {

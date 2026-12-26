@@ -34,10 +34,10 @@ import (
 
 	"github.com/spf13/afero"
 
-	"github.com/csummers-dev/vitrine/v3/events"
-	"github.com/csummers-dev/vitrine/v3/rules"
-	"github.com/csummers-dev/vitrine/v3/search"
-	"github.com/csummers-dev/vitrine/v3/trash"
+	"github.com/csummers-dev/vitrine/v4/events"
+	"github.com/csummers-dev/vitrine/v4/rules"
+	"github.com/csummers-dev/vitrine/v4/search"
+	"github.com/csummers-dev/vitrine/v4/trash"
 )
 
 const (
@@ -51,7 +51,17 @@ const (
 	// the pre-index behavior. A million entries is a high ceiling a normal media
 	// library won't hit; it only guards a pathological tree.
 	defaultMaxEntries = 1_000_000
+
+	// DefaultMaxAge is how old an index may get before a search triggers a
+	// background rebuild. Events keep the index fresh for changes made through
+	// vitrine; this catches changes made outside it (downloaders, SMB copies,
+	// the host shell), which publish no events.
+	DefaultMaxAge = 10 * time.Minute
 )
+
+// incrementalMaxNames is the largest named change applied in place; bigger
+// bursts get one debounced full rebuild instead.
+const incrementalMaxNames = 100
 
 // errIndexTooBig stops the build walk once the entry cap is exceeded.
 var errIndexTooBig = errors.New("searchindex: tree exceeds the index cap")
@@ -60,6 +70,7 @@ type shard struct {
 	mu        sync.RWMutex
 	entries   map[string]bool // path (fs-rooted, leading "/") → isDir
 	ready     bool
+	builtAt   time.Time // when entries were last swapped in
 	building  bool
 	oversized bool        // tree exceeded the cap → permanent live-walk fallback
 	fs        afero.Fs    // captured from the user's last search, for rebuilds
@@ -74,6 +85,7 @@ type Index struct {
 	now         func() time.Time
 	debounce    time.Duration
 	maxEntries  int
+	maxAge      time.Duration // 0 = never rebuild because of age
 	unsubscribe func()
 }
 
@@ -84,9 +96,19 @@ func New() *Index {
 		now:        time.Now,
 		debounce:   rebuildDebounce,
 		maxEntries: defaultMaxEntries,
+		maxAge:     DefaultMaxAge,
 	}
 	ix.unsubscribe = events.Subscribe(ix.onEvent)
 	return ix
+}
+
+// SetMaxAge sets how old an index may get before the next search rebuilds it
+// in the background (stale results are still served meanwhile). Zero disables
+// age-based rebuilds. Call before serving requests.
+func (ix *Index) SetMaxAge(d time.Duration) {
+	ix.mu.Lock()
+	ix.maxAge = d
+	ix.mu.Unlock()
 }
 
 // Close drops the events subscription. Safe to call once.
@@ -118,6 +140,7 @@ func (ix *Index) Search(
 	checker rules.Checker, found func(relPath string, isDir bool) error,
 ) (served bool, err error) {
 	s := ix.shardFor(userID, true)
+	maxAge := ix.getMaxAge()
 
 	s.mu.Lock()
 	s.fs = fs
@@ -129,7 +152,17 @@ func (ix *Index) Search(
 	if !ready && !building && !oversized {
 		s.building = true
 	}
+	// A ready but stale index answers this search as-is and refreshes in the
+	// background, so out-of-band changes show up on a later search.
+	stale := ready && !building && maxAge > 0 && ix.now().Sub(s.builtAt) > maxAge
+	if stale {
+		s.building = true
+	}
 	s.mu.Unlock()
+
+	if stale {
+		go ix.build(userID, fs)
+	}
 
 	if !ready {
 		if !building && !oversized {
@@ -218,10 +251,25 @@ func (ix *Index) buildSync(userID uint, fs afero.Fs) error {
 	}
 	s.entries = next
 	s.ready = true
+	s.builtAt = ix.now()
 	return walkErr
 }
 
+func (ix *Index) getMaxAge() time.Duration {
+	ix.mu.Lock()
+	defer ix.mu.Unlock()
+	return ix.maxAge
+}
+
 func (ix *Index) onEvent(e events.Event) {
+	// Watcher-reported changes that name their entries are applied in place,
+	// so a busy library (a download landing every few seconds) doesn't
+	// trigger a full re-walk each time. Unnamed or very large changes fall
+	// through to the debounced full rebuild below.
+	if fc, isFC := e.(events.FilesChanged); isFC && len(fc.Names) > 0 && len(fc.Names) <= incrementalMaxNames {
+		go ix.applyIncremental(fc.UserID, fc.Dir, fc.Names)
+		return
+	}
 	uid, ok := userOf(e)
 	if !ok {
 		return
@@ -280,7 +328,77 @@ func userOf(e events.Event) (uint, bool) {
 		return v.UserID, true
 	case events.FileCopied:
 		return v.UserID, true
+	case events.FilesChanged:
+		return v.UserID, true
 	default:
 		return 0, false
+	}
+}
+
+// applyIncremental updates userID's ready index for entries named in dir:
+// existing entries are (re)added, with a new folder's whole subtree, and
+// missing ones are removed along with everything below them. Filesystem reads
+// happen outside the shard lock.
+func (ix *Index) applyIncremental(userID uint, dir string, names []string) {
+	s := ix.shardFor(userID, false)
+	if s == nil {
+		return
+	}
+	s.mu.RLock()
+	fs, ready, oversized := s.fs, s.ready, s.oversized
+	s.mu.RUnlock()
+	if fs == nil || !ready || oversized {
+		return // not built yet (the next search builds fresh) or on the live walk
+	}
+
+	add := map[string]bool{}
+	var remove []string
+	for _, name := range names {
+		p := path.Join("/", dir, name)
+		if p == "/" || name == trash.Dirname {
+			continue
+		}
+		info, err := fs.Stat(p)
+		if err != nil {
+			remove = append(remove, p)
+			continue
+		}
+		add[p] = info.IsDir()
+		if !info.IsDir() {
+			continue
+		}
+		_ = afero.Walk(fs, p, func(sub string, f os.FileInfo, _ error) error {
+			if f == nil || sub == p {
+				return nil
+			}
+			if f.IsDir() && f.Name() == trash.Dirname {
+				return filepath.SkipDir
+			}
+			add[path.Join("/", filepath.ToSlash(sub))] = f.IsDir()
+			return nil
+		})
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.ready || s.entries == nil {
+		return
+	}
+	for _, p := range remove {
+		delete(s.entries, p)
+		prefix := p + "/"
+		for k := range s.entries {
+			if strings.HasPrefix(k, prefix) {
+				delete(s.entries, k)
+			}
+		}
+	}
+	for p, isDir := range add {
+		s.entries[p] = isDir
+	}
+	if len(s.entries) > ix.maxEntries {
+		s.entries = nil
+		s.ready = false
+		s.oversized = true
 	}
 }

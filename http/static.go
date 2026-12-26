@@ -15,10 +15,10 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/csummers-dev/vitrine/v3/auth"
-	"github.com/csummers-dev/vitrine/v3/settings"
-	"github.com/csummers-dev/vitrine/v3/storage"
-	"github.com/csummers-dev/vitrine/v3/version"
+	"github.com/csummers-dev/vitrine/v4/auth"
+	"github.com/csummers-dev/vitrine/v4/settings"
+	"github.com/csummers-dev/vitrine/v4/storage"
+	"github.com/csummers-dev/vitrine/v4/version"
 )
 
 func handleWithStaticData(w http.ResponseWriter, _ *http.Request, d *data, fSys fs.FS, file, contentType string) (int, error) {
@@ -63,6 +63,15 @@ func handleWithStaticData(w http.ResponseWriter, _ *http.Request, d *data, fSys 
 		"TusSettings":      d.settings.Tus,
 		"HideLoginButton":  d.settings.HideLoginButton,
 		"UnzipEnabled":     d.server.UnzipEnabled,
+		// 4.0 3.6: the photo map needs a tile source (--mapTiles).
+		"MapEnabled":   d.server.MapTileURL() != "",
+		"UploadShares": d.settings.UploadSharesEnabled,
+		// 5.4: admin cap on simultaneous uploads (0 = no cap beyond 10).
+		"UploadConcurrencyMax": d.settings.UploadConcurrencyMax,
+		// Ask which archive format to use for folder and multi-item
+		// downloads (off: zip straight away). Share pages read it too.
+		"AskArchiveFormat": d.settings.AskArchiveFormat,
+		"MapAttribution":   mapAttribution(d.server.MapTileURL()),
 	}
 
 	if d.settings.Branding.Files != "" {
@@ -75,6 +84,16 @@ func handleWithStaticData(w http.ResponseWriter, _ *http.Request, d *data, fSys 
 
 		if err == nil {
 			data["CSS"] = true
+		}
+	}
+
+	// 4.5: single sign-on button, and whether the password form stays.
+	if d.settings.AuthMethod == auth.MethodOIDCAuth {
+		if raw, err := d.store.Auth.Get(d.settings.AuthMethod); err == nil {
+			if a, ok := raw.(*auth.OIDCAuth); ok {
+				data["SSOName"] = a.Name()
+				data["PasswordLogin"] = a.PasswordLogin
+			}
 		}
 	}
 

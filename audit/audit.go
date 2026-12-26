@@ -37,7 +37,7 @@ import (
 
 	bolt "go.etcd.io/bbolt"
 
-	"github.com/csummers-dev/vitrine/v3/events"
+	"github.com/csummers-dev/vitrine/v4/events"
 )
 
 // entryBucket is the bbolt bucket holding all Entry rows, keyed by the
@@ -161,6 +161,13 @@ func (l *Log) Attach(subscribe func(func(events.Event)) (unsubscribe func())) fu
 		panic("audit: Log.Attach called twice on the same Log")
 	}
 	return subscribe(func(e events.Event) {
+		// Watcher-detected changes are high volume and carry no actor; they
+		// would drown the log of who did what.
+		switch e.(type) {
+		case events.FilesChanged, events.ShareAccessed:
+			// Share usage is counted on the link itself.
+			return
+		}
 		// Best-effort: on persistence failure, log but don't propagate —
 		// the file op that triggered the event must not fail just
 		// because audit ingest hit an error. The events package wraps
@@ -345,6 +352,13 @@ func buildEntry(e events.Event) Entry {
 		base.UserID = v.UserID
 		base.IP = v.IP
 		base.Path = v.Path
+	case events.ShareUploaded:
+		base.UserID = v.UserID
+		base.IP = v.IP
+		base.Path = v.Path
+	case events.TwoFactorChanged:
+		base.UserID = v.UserID
+		base.IP = v.IP
 	case events.UserLoggedIn:
 		base.UserID = v.UserID
 		base.IP = v.IP

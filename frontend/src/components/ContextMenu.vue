@@ -145,6 +145,7 @@ const emit = defineEmits<{
 
 const contextMenu = ref<HTMLElement | null>(null);
 const focusedIndex = ref<number>(-1);
+let opener: HTMLElement | null = null;
 
 // ── Positioning ─────────────────────────────────────────────────────
 // Both axes are clamped/flipped based on the rendered size. We measure
@@ -175,6 +176,10 @@ watch(
   () => props.show,
   async (val) => {
     if (val) {
+      opener =
+        document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null;
       // Measure after the DOM paints so width/height are real.
       await nextTick();
       const el = contextMenu.value;
@@ -199,6 +204,15 @@ watch(
       document.removeEventListener("click", onDocClick);
       document.removeEventListener("contextmenu", onDocContextMenu);
       focusedIndex.value = -1;
+      // Give focus back to what opened the menu (7.1), unless the user has
+      // already moved it somewhere else (an action's dialog, a click).
+      const active = document.activeElement;
+      const lost =
+        !active ||
+        active === document.body ||
+        contextMenu.value?.contains(active) === true;
+      if (lost && opener?.isConnected) opener.focus({ preventScroll: true });
+      opener = null;
     }
   }
 );
@@ -289,6 +303,9 @@ const onTypeahead = (key: string) => {
 
 const onKeydown = (event: KeyboardEvent) => {
   if (!props.items || !props.items.length) return;
+  // Keys typed in an open menu are the menu's: they must not also reach the
+  // listing behind it (its type-ahead and Enter-to-open), except Tab.
+  if (event.key !== "Tab") event.stopPropagation();
 
   switch (event.key) {
     case "ArrowDown":
@@ -320,7 +337,10 @@ const onKeydown = (event: KeyboardEvent) => {
       }
       return;
     case "Escape":
+      // The menu owns this Escape: it must not also clear the listing's
+      // selection behind it.
       event.preventDefault();
+      event.stopPropagation();
       emit("hide");
       return;
   }
@@ -347,49 +367,42 @@ const onKeydown = (event: KeyboardEvent) => {
   z-index: 1000;
   min-width: 200px;
   max-width: 320px;
-  padding: 4px;
-  background: var(--color-surface, #fff);
-  border: 1px solid var(--color-line, #ececec);
-  border-radius: 8px;
-  box-shadow:
-    0 16px 32px -8px rgba(0, 0, 0, 0.16),
-    0 4px 8px -2px rgba(0, 0, 0, 0.08);
+  padding: var(--space-1);
+  background: var(--color-raised);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-2);
   outline: none;
-  font-family: var(--font-sans, system-ui);
-  color: var(--color-ink-1, #18181b);
-}
-
-html.dark .context-menu {
-  box-shadow:
-    0 16px 32px -8px rgba(0, 0, 0, 0.5),
-    0 4px 8px -2px rgba(0, 0, 0, 0.3);
+  font-family: var(--font-sans);
+  color: var(--color-ink-1);
 }
 
 /* ── Items-based mode ────────────────────────────────────────────── */
 .context-menu__item {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   width: 100%;
-  padding: 6px 8px;
+  min-height: 32px;
+  padding: 0 var(--space-2);
   border: 0;
   background: transparent;
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   font: inherit;
-  font-size: 13px;
-  color: var(--color-ink-1, #18181b);
+  font-size: var(--type-ui);
+  color: var(--color-ink-1);
   text-align: left;
   cursor: pointer;
   transition:
-    background-color var(--dur-fast) ease,
-    color var(--dur-fast) ease;
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
 }
 
 /* Pointer hover + keyboard focus both surface the same focused state.
    We don't use :hover directly so mouse and keyboard stay in sync — the
    parent reflects mouse position into focusedIndex via @mouseenter. */
 .context-menu__item--focused {
-  background: var(--color-elevated, #f4f4f5);
+  background: var(--color-hover);
 }
 
 .context-menu__item--disabled {
@@ -404,14 +417,10 @@ html.dark .context-menu {
   background: var(--status-danger-soft);
   color: var(--status-danger);
 }
-html.dark .context-menu__item--destructive.context-menu__item--focused {
-  background: rgba(127, 29, 29, 0.25);
-  color: var(--status-danger);
-}
 
 .context-menu__item-icon {
   flex-shrink: 0;
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
 }
 .context-menu__item--focused .context-menu__item-icon {
   color: inherit;
@@ -425,9 +434,9 @@ html.dark .context-menu__item--destructive.context-menu__item--focused {
 }
 
 .context-menu__item-kbd {
-  font-family: var(--font-mono, monospace);
-  font-size: 11px;
-  color: var(--color-ink-3, #a1a1aa);
+  font-family: var(--font-mono);
+  font-size: var(--type-caption);
+  color: var(--color-ink-3);
   padding-left: 8px;
   flex-shrink: 0;
 }
@@ -436,28 +445,28 @@ html.dark .context-menu__item--destructive.context-menu__item--focused {
 .context-menu__separator {
   height: 1px;
   margin: 4px 6px;
-  background: var(--color-line, #ececec);
+  background: var(--color-line);
 }
 
 .context-menu__header {
-  padding: 6px 8px 2px;
-  font-size: 10.5px;
+  padding: 6px var(--space-2) 2px;
+  font-size: var(--type-caption);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
 }
 
 /* ── Open/close transition ───────────────────────────────────────── */
 .ctx-menu-enter-active {
   transition:
-    opacity var(--dur-base) ease,
-    transform 0.14s cubic-bezier(0.16, 1, 0.3, 1);
+    opacity var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
 }
 .ctx-menu-leave-active {
   transition:
-    opacity 0.08s ease,
-    transform 0.1s cubic-bezier(0.4, 0, 1, 1);
+    opacity var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
 }
 .ctx-menu-enter-from,
 .ctx-menu-leave-to {

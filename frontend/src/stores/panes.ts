@@ -24,6 +24,9 @@ const PREF_SECONDARY = "panes.secondaryPath";
  * `snapshotDragSelection` writes `fileStore.draggedItems`, which the shared drop
  * handler reads regardless of which pane the drag started in.
  */
+/** Counts pane B's navigations, to drop answers that come too late. */
+let navigationB = 0;
+
 export const usePanesStore = defineStore("panes", {
   state: (): {
     // ── Coordination ──
@@ -138,18 +141,23 @@ export const usePanesStore = defineStore("panes", {
      * active, and the refresh-on-settle path. Persists the new location.
      */
     async navigateB(path: string) {
+      // A slow folder can answer after the one opened next: only the last
+      // one asked for counts.
+      const turn = ++navigationB;
       this.loading = true;
       this.error = null;
       try {
         const res = await api.fetch(path);
+        if (turn !== navigationB) return;
         this.updateRequest(res);
         this.secondaryPath = res.url;
         void usePreferences().set(PREF_SECONDARY, res.url);
       } catch (e) {
+        if (turn !== navigationB) return;
         this.error = e instanceof Error ? e : new Error(String(e));
         this.updateRequest(null);
       } finally {
-        this.loading = false;
+        if (turn === navigationB) this.loading = false;
       }
     },
     /** Re-fetch pane B's current folder (used after a transfer settles). */

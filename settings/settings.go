@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/csummers-dev/vitrine/v3/rules"
+	"github.com/csummers-dev/vitrine/v4/rules"
 )
 
 const DefaultUsersHomeBasePath = "/users"
@@ -16,28 +16,35 @@ const DefaultMinimumPasswordLength = 12
 const DefaultFileMode = 0640
 const DefaultDirMode = 0750
 
-// Archive-extraction safety limits (PR #5746, fork variant). Originally
-// zip-only; now apply to every supported archive format (zip / 7z / rar /
-// tar family) — the field names keep the historical "Zip" spelling so config
-// keys / CLI flags stay backward-compatible. Surfaces in the admin Server
-// settings; operators may override via `--unzipEnabled=false` / config to
-// disable extraction entirely.
-//   - MaxZipFileSize: pre-open cap on the archive itself (5 GB). For a
-//     multi-volume set this caps the clicked volume only.
-//   - MaxZipFileEntries: refuses archives with more than ~100k entries
-//     (enforced as a running count during the streaming walk).
-//   - MaxTotalUncompressedSize: cumulative cap across all entries (20 GB).
-//   - MaxUncompressedSizeRate: zip-bomb defense — rejects entries whose
-//     compression ratio (compressed/uncompressed) is below this floor.
-//     0.01 means "compressed must be at least 1% of declared uncompressed".
-//     Zip-only: other formats don't expose per-entry compressed size, so they
-//     rely on the total / per-file / entry-count / outer-size caps instead.
-//   - MaxUncompressedFileSize: per-entry decompressed cap (5 GB).
-const DefaultMaxZipFileSize = 5 * 1024 * 1024 * 1024            // 5GB
-const DefaultMaxZipFileEntries = 100000                         // 100k files
-const DefaultMaxTotalUncompressedSize = 20 * 1024 * 1024 * 1024 // 20GB
-const DefaultMaxUncompressedSizeRate = 0.01                     // 1%
-const DefaultMaxUncompressedFileSize = 5 * 1024 * 1024 * 1024   // 5GB
+// Archive-extraction limits. The field names keep the historical "Zip"
+// spelling so config keys stay compatible; they apply to every supported
+// format (zip / 7z / rar / tar family). Since 4.0 extraction is guarded by
+// free space and compression ratio rather than fixed sizes, which refused
+// the multi-gigabyte disk images a NAS holds:
+//   - ExtractMaxRatio: largest uncompressed/compressed ratio, per entry
+//     where the compressed size is known (zip) and for the whole archive
+//     (all formats). Default 100:1; 0 turns the ratio checks off.
+//   - ExtractFreeSpaceMargin: bytes kept free on the destination disk;
+//     an extraction that wouldn't fit fails before writing (default 1 GiB).
+//   - MaxUncompressedFileSize, MaxTotalUncompressedSize, MaxZipFileSize:
+//     optional absolute caps per file, per archive and on the archive
+//     itself. 0 (the default) means none. The comic reader keeps 5 GB as
+//     its own archive cap when MaxZipFileSize is 0.
+//   - MaxZipFileEntries: refuses archives with more than ~100k entries.
+//   - MaxUncompressedSizeRate: the 3.x ratio setting (compressed divided by
+//     uncompressed, 0.01 = 100:1); read only when ExtractMaxRatio is unset.
+const DefaultMaxZipFileSize = 5 * 1024 * 1024 * 1024 // 5GB, the comic reader's cap
+const DefaultMaxZipFileEntries = 100000              // 100k files
+const DefaultExtractMaxRatio = 100.0
+const DefaultExtractFreeSpaceMargin = 1 << 30 // 1 GiB
+
+// The 3.x defaults, cleared by the 4.0 migration so upgraded servers get
+// the new checks instead of the old fixed caps.
+const (
+	OldDefaultMaxZipFileSize           = 5 * 1024 * 1024 * 1024
+	OldDefaultMaxTotalUncompressedSize = 20 * 1024 * 1024 * 1024
+	OldDefaultMaxUncompressedFileSize  = 5 * 1024 * 1024 * 1024
+)
 
 // AuthMethod describes an authentication method.
 type AuthMethod string
@@ -78,6 +85,23 @@ type Settings struct {
 	// doubles I/O, so it's an explicit admin opt-in. Existing databases unmarshal
 	// to false.
 	VerifyTransfers bool `json:"verifyTransfers"`
+	// UploadSharesEnabled allows drop-box (upload) share links (4.0
+	// Phase 4.1). Off by default: they let anyone with a link write to
+	// the server. Turning it off again stops existing ones accepting files.
+	UploadSharesEnabled bool `json:"uploadSharesEnabled"`
+	// RequireAdminTwoFactor makes admins who sign in with a password set
+	// up two-factor sign-in before they can use admin features (4.0).
+	// Recover with "vitrine users reset-2fa" or "config set
+	// --requireAdminTwoFactor=false" if an admin is stuck.
+	RequireAdminTwoFactor bool `json:"requireAdminTwoFactor"`
+	// AskArchiveFormat shows the archive-format prompt (zip, tar, tar.gz, …)
+	// when someone downloads a folder or several items (4.0). Off by
+	// default: those downloads are zipped straight away. Existing databases
+	// unmarshal to false. Single files always download as they are.
+	AskArchiveFormat bool `json:"askArchiveFormat"`
+	// UploadConcurrencyMax caps how many files one user uploads at once
+	// (4.0 Phase 5.4); 0 means the built-in maximum of 10.
+	UploadConcurrencyMax uint `json:"uploadConcurrencyMax"`
 }
 
 // GetRules implements rules.Provider.
@@ -102,17 +126,39 @@ type Server struct {
 	ImageResolutionCal       bool    `json:"imageResolutionCalculation"`
 	AuthHook                 string  `json:"authHook"`
 	TokenExpirationTime      string  `json:"tokenExpirationTime"`
+	SearchIndexMaxAge        string  `json:"searchIndexMaxAge"`
+	FileWatching             string  `json:"fileWatching"`
+	MapTiles                 string  `json:"mapTiles"`
 	UnzipEnabled             bool    `json:"unzipEnabled"`
 	MaxZipFileSize           int64   `json:"maxZipFileSize"`
 	MaxZipFileEntries        int     `json:"maxZipFileEntries"`
 	MaxTotalUncompressedSize uint64  `json:"maxTotalUncompressedSize"`
 	MaxUncompressedSizeRate  float64 `json:"maxUncompressedSizeRate"`
 	MaxUncompressedFileSize  uint64  `json:"maxUncompressedFileSize"`
+	ExtractMaxRatio          float64 `json:"extractMaxRatio"`
+	ExtractFreeSpaceMargin   uint64  `json:"extractFreeSpaceMargin"`
 }
 
 // Clean cleans any variables that might need cleaning.
 func (s *Server) Clean() {
 	s.BaseURL = strings.TrimSuffix(s.BaseURL, "/")
+}
+
+// GetSearchIndexMaxAge returns how old a user's in-memory search index may get
+// before a search triggers a background rebuild. It is the backstop for file
+// changes made outside vitrine (which publish no events). An empty or invalid
+// value yields fallback; "0" disables age-based rebuilds.
+func (s *Server) GetSearchIndexMaxAge(fallback time.Duration) time.Duration {
+	if s.SearchIndexMaxAge == "" {
+		return fallback
+	}
+
+	duration, err := time.ParseDuration(s.SearchIndexMaxAge)
+	if err != nil || duration < 0 {
+		log.Printf("[WARN] Failed to parse searchIndexMaxAge %q; using %s", s.SearchIndexMaxAge, fallback)
+		return fallback
+	}
+	return duration
 }
 
 func (s *Server) GetTokenExpirationTime(fallback time.Duration) time.Duration {
@@ -138,4 +184,22 @@ func GenerateKey() ([]byte, error) {
 	}
 
 	return b, nil
+}
+
+// DefaultMapTiles is OpenStreetMap's public tile source, chosen with
+// --mapTiles=osm. The server fetches and caches tiles itself, so browsers
+// never contact it directly.
+const DefaultMapTiles = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+
+// MapTileURL is the tile URL template for the photo map, or "" when the map
+// is off. It's off unless the admin picks a source ("osm" or a URL), since
+// tile requests reveal roughly where photos were taken.
+func (s *Server) MapTileURL() string {
+	switch strings.ToLower(strings.TrimSpace(s.MapTiles)) {
+	case "", "off", "none", "false":
+		return "" // off unless the admin picks a tile source
+	case "osm", "openstreetmap":
+		return DefaultMapTiles
+	}
+	return strings.TrimSpace(s.MapTiles)
 }

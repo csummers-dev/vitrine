@@ -12,54 +12,72 @@
         :isDefault="false"
         :isNew="isNew"
         :minimumPasswordLength="minimumPasswordLength"
+        :passwordError="passwordError"
       />
     </form>
 
+    <!-- 4.4: an admin can reset a user's second factor. -->
+    <div
+      v-if="user && !isNew && userHas2fa"
+      class="user-edit__2fa"
+      data-testid="user-2fa"
+    >
+      <Icon name="shield-check" :size="14" />
+      <span>Two-factor sign-in is on for this user.</span>
+      <UiButton size="sm" @click="confirmReset2fa = true">Reset</UiButton>
+    </div>
+    <ConfirmDialog
+      :open="confirmReset2fa"
+      title="Reset two-factor sign-in?"
+      message="They'll sign in with their password alone until they set it up again."
+      confirm-label="Reset"
+      cancel-label="Cancel"
+      destructive
+      @confirm="reset2fa"
+      @cancel="confirmReset2fa = false"
+    />
+
     <!-- Sticky bottom action bar. Stays visible while editing long forms. -->
     <div v-if="user" class="user-edit__actions">
-      <button
+      <UiButton
         v-if="!isNew"
-        type="button"
-        class="user-edit__btn user-edit__btn--danger"
+        variant="ghost"
+        icon="trash-2"
         @click="deletePrompt"
+        >{{ t("buttons.delete") }}</UiButton
       >
-        <Icon name="trash-2" :size="13" />
-        {{ t("buttons.delete") }}
-      </button>
       <div class="user-edit__spacer"></div>
-      <router-link
-        to="/settings/users"
-        class="user-edit__btn user-edit__btn--ghost"
-      >
-        {{ t("buttons.cancel") }}
-      </router-link>
-      <button
-        type="button"
-        class="user-edit__btn user-edit__btn--primary"
-        :disabled="isNew && !canCreate"
-        :title="isNew && !canCreate ? createDisabledReason : ''"
+      <UiButton variant="ghost" to="/settings/users">{{
+        t("buttons.cancel")
+      }}</UiButton>
+      <UiButton
+        variant="primary"
+        :disabled="isNew ? !canCreate : newPasswordTooShort"
+        :disabled-reason="createDisabledReason"
         @click="save"
+        >{{ isNew ? "Create user" : t("buttons.save") }}</UiButton
       >
-        {{ isNew ? "Create user" : t("buttons.save") }}
-      </button>
     </div>
   </SettingsPage>
 </template>
 
 <script setup lang="ts">
+import UiButton from "@/components/ui/UiButton.vue";
 import { computed, inject, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { useAuthStore } from "@/stores/auth";
 import { useLayoutStore } from "@/stores/layout";
-import { users as api, settings } from "@/api";
+import { users as api, settings, twofactor } from "@/api";
 import { StatusError } from "@/api/utils";
+import { accountProblem } from "@/utils/accountErrors";
 import { authMethod } from "@/utils/constants";
 import { logout } from "@/utils/auth";
 
 import SettingsPage from "@/components/settings/SettingsPage.vue";
 import UserForm from "@/components/settings/UserForm.vue";
 import Icon from "@/components/Icon.vue";
+import ConfirmDialog from "@/components/ConfirmDialog.vue";
 
 const originalUser = ref<IUser>();
 const user = ref<IUser>();
@@ -80,8 +98,23 @@ const canCreate = computed(() => {
   return true;
 });
 
+/** Editing: a new password was typed (blank keeps the old one), but it's too
+ *  short. */
+const newPasswordTooShort = computed(() => {
+  const length = (user.value?.password ?? "").length;
+  return length > 0 && length < minimumPasswordLength.value;
+});
+
+/** Why the server refused the new password; gone once it's edited. */
+const passwordError = ref("");
+watch(
+  () => user.value?.password,
+  () => (passwordError.value = "")
+);
+
 const createDisabledReason = computed(() => {
   if (!user.value) return "";
+  if (!isNew.value && !newPasswordTooShort.value) return "";
   if ((user.value.username ?? "").trim() === "") return "Enter a username.";
   const pwd = user.value.password ?? "";
   if (pwd.length < minimumPasswordLength.value) {
@@ -141,11 +174,31 @@ const fetchData = async () => {
         ? route.params.id.join("")
         : route.params.id;
       user.value = { ...(await api.get(parseInt(id))) };
+      try {
+        userHas2fa.value = await twofactor.userStatus(parseInt(id));
+      } catch {
+        userHas2fa.value = false;
+      }
     }
   } catch (err) {
     if (err instanceof Error) $showError(err);
   } finally {
     layoutStore.loading = false;
+  }
+};
+
+// 4.4: reset (remove) the user's second factor.
+const userHas2fa = ref(false);
+const confirmReset2fa = ref(false);
+const reset2fa = async () => {
+  confirmReset2fa.value = false;
+  if (!user.value) return;
+  try {
+    await twofactor.reset(user.value.id);
+    userHas2fa.value = false;
+    $showSuccess("Two-factor sign-in was reset.");
+  } catch (e) {
+    if (e instanceof Error) $showError(e);
   }
 };
 
@@ -228,25 +281,34 @@ const send = async (currentPassword: string) => {
       $showSuccess(t("settings.userUpdated"));
     }
   } catch (e) {
-    // When we're inside the current-password prompt, re-throw so it can
-    // display the error inline. Otherwise (no-password path) fall back to
-    // a toast.
-    if (isCurrentPasswordRequired.value) {
-      // Normalize 403 → friendly message; pass through other messages.
-      if (
-        e instanceof StatusError &&
-        (e.status === 403 || /password/i.test(e.message))
-      ) {
-        throw new Error("Incorrect password. Please try again.");
-      }
-      throw e;
-    }
-    if (e instanceof Error) $showError(e);
+    // Only a wrong confirming password belongs in the prompt: re-throw it, so
+    // it stays open for another try. Anything else is about the account, so
+    // let the prompt close and say it where it can be fixed.
+    const problem = accountProblem(e);
+    if (problem.about === "confirm" && isCurrentPasswordRequired.value)
+      throw new Error(problem.message);
+    if (problem.about === "password") passwordError.value = problem.message;
+    $showError(new Error(problem.message));
   }
 };
 </script>
 
 <style scoped>
+.user-edit__2fa {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 16px 0;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-line);
+  background: var(--color-surface);
+  font-size: 13px;
+  color: var(--color-ink-2);
+}
+.user-edit__2fa span {
+  flex: 1;
+}
 .user-edit {
   display: flex;
   flex-direction: column;
@@ -266,76 +328,13 @@ const send = async (currentPassword: string) => {
   /* Solid canvas bg instead of translucent + backdrop-blur. The blurred
      sticky bar caused every keystroke in the form to re-rasterize the
      backdrop region, which made input lag noticeably on this page. */
-  background: var(--color-canvas, #fafaf9);
-  border-top: 1px solid var(--color-line, #ececec);
+  background: var(--color-canvas);
+  border-top: 1px solid var(--color-line);
   z-index: 5;
 }
 
 .user-edit__spacer {
   flex: 1;
-}
-
-.user-edit__btn {
-  height: 32px;
-  padding: 0 14px;
-  border-radius: 6px;
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  border: 1px solid transparent;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  text-decoration: none;
-  transition:
-    background-color 0.1s ease,
-    border-color 0.1s ease,
-    color 0.1s ease;
-}
-
-.user-edit__btn:focus-visible {
-  outline: 2px solid var(--color-accent-ring, rgba(110, 114, 217, 0.3));
-  outline-offset: 1px;
-}
-
-.user-edit__btn--ghost {
-  background: var(--color-surface, #fff);
-  border-color: var(--color-line, #ececec);
-  color: var(--color-ink-2, #52525b);
-}
-
-.user-edit__btn--ghost:hover {
-  background: var(--color-elevated, #f4f4f5);
-  color: var(--color-ink-1, #18181b);
-}
-
-.user-edit__btn--primary {
-  background: var(--accent-gradient);
-  border-color: var(--color-accent, #6e72d9);
-  color: white;
-}
-
-.user-edit__btn--primary:hover:not(:disabled) {
-  background: var(--accent-gradient-strong);
-  border-color: var(--color-accent-strong, #575cc7);
-}
-
-/* Disabled state — applies to any variant so the user gets a visual cue
-   when validation isn't passing (e.g. empty username, short password). */
-.user-edit__btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.user-edit__btn--danger {
-  background: var(--color-surface, #fff);
-  border-color: var(--status-danger-ring);
-  color: var(--status-danger);
-}
-
-.user-edit__btn--danger:hover {
-  background: var(--status-danger-soft);
 }
 
 @media (max-width: 540px) {

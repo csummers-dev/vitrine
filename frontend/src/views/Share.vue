@@ -1,6 +1,20 @@
 <template>
-  <main class="share">
-    <header-bar showMenu showLogo>
+  <main class="share" :class="{ 'share--public': !authStore.isLoggedIn }">
+    <header-bar
+      showMenu
+      showLogo
+      :showMobileNav="authStore.isLoggedIn"
+      class="share__bar"
+    >
+      <!-- A visitor sees the server's branding first (Phase 6, 5.5). -->
+      <span
+        v-if="!authStore.isLoggedIn"
+        class="share__brand"
+        data-testid="share-brand"
+      >
+        <img v-if="logoURL" :src="logoURL" alt="" class="share__brand-logo" />
+        <BrandName :name="brand" />
+      </span>
       <breadcrumbs :base="'/share/' + hash" />
       <template #actions>
         <button
@@ -24,6 +38,7 @@
           <Icon name="clipboard" :size="13" />
         </button>
         <button
+          v-if="!dropBox && !error && req?.isDir"
           type="button"
           class="share-btn share-btn--ghost"
           @click="toggleMultipleSelection"
@@ -34,6 +49,14 @@
           />
           <span>{{ t("buttons.selectMultiple") }}</span>
         </button>
+        <UiButton
+          v-if="!authStore.isLoggedIn && !hideLoginButton"
+          variant="ghost"
+          size="sm"
+          icon="log-in"
+          to="/login"
+          >{{ t("sidebar.login") }}</UiButton
+        >
       </template>
     </header-bar>
 
@@ -45,7 +68,6 @@
 
     <!-- Password gate (401) -->
     <div v-else-if="error?.status === 401" class="share__gate">
-      <div class="share__gate-mesh" aria-hidden="true"></div>
       <form class="share__gate-card" @submit.prevent="fetchData">
         <div class="share__gate-icon">
           <Icon name="lock" :size="18" :stroke-width="1.6" />
@@ -79,8 +101,29 @@
       </form>
     </div>
 
+    <!-- 410: expired, or a download-limited link that's used up (4.2) -->
+    <div
+      v-else-if="error?.status === 410"
+      class="share__gate"
+      data-testid="share-gone"
+    >
+      <div class="share__gate-card">
+        <div class="share__gate-icon">
+          <Icon name="link-2-off" :size="18" :stroke-width="1.6" />
+        </div>
+        <div class="share__gate-eyebrow">Share</div>
+        <h1 class="share__gate-title">This link is no longer available</h1>
+        <p class="share__gate-message">
+          It has reached its download limit. Ask whoever sent it for a new link.
+        </p>
+      </div>
+    </div>
+
     <!-- Other errors → reuse the redesigned Errors page -->
     <errors v-else-if="error" :errorCode="error.status" :showHeader="false" />
+
+    <!-- 4.1: a drop-box — upload only, its contents are never shown -->
+    <DropBox v-else-if="dropBox" :info="dropBox" :password="password" />
 
     <!-- Content -->
     <div v-else-if="req !== null" class="share__body">
@@ -106,8 +149,34 @@
             </div>
           </dl>
 
+          <p
+            v-if="limited"
+            class="share__info-limit"
+            data-testid="share-downloads-left"
+          >
+            <Icon name="ticket" :size="12" />
+            {{
+              req.downloadsLeft === 1
+                ? "This link can be downloaded once more. After that it stops working."
+                : `This link can be downloaded ${req.downloadsLeft} more times.`
+            }}
+          </p>
           <div class="share__info-actions">
+            <!-- A shared folder downloads through the shared helper (zip, or
+                 the format prompt when the admin asked for it); a file is a
+                 plain link. -->
+            <button
+              v-if="req.isDir"
+              type="button"
+              class="share-btn share-btn--primary share__info-action"
+              data-testid="share-download-all"
+              @click="download"
+            >
+              <Icon name="download" :size="13" />
+              <span>{{ t("buttons.download") }}</span>
+            </button>
             <a
+              v-else
               :href="link"
               target="_blank"
               rel="noopener"
@@ -117,7 +186,7 @@
               <span>{{ t("buttons.download") }}</span>
             </a>
             <a
-              v-if="!req.isDir"
+              v-if="!req.isDir && !limited"
               :href="inlineLink"
               target="_blank"
               rel="noopener"
@@ -129,9 +198,12 @@
           </div>
 
           <!-- Inline preview when a single file is selected/displayed -->
+          <!-- No previews on download-limited links: they would use up a
+               download. -->
           <div
             v-if="
               !req.isDir &&
+              !limited &&
               (req.type === 'image' ||
                 req.type === 'video' ||
                 req.type === 'audio')
@@ -155,13 +227,15 @@
             <audio v-else-if="req.type === 'audio'" :src="raw" controls></audio>
           </div>
 
-          <!-- QR code -->
+          <!-- QR code. Dark on white with a quiet border in both themes:
+               cameras can't read dark on dark. -->
           <div class="share__info-qr">
             <qrcode-vue
               :value="link"
               :size="140"
               level="M"
-              background="transparent"
+              background="white"
+              :margin="2"
             />
             <span class="share__info-qr-caption">Scan to open this share</span>
           </div>
@@ -169,7 +243,11 @@
       </aside>
 
       <!-- File listing (folders only) -->
-      <section v-if="req.isDir" class="share__list">
+      <section
+        v-if="req.isDir"
+        class="share__list"
+        :class="{ 'share__list--selecting': fileStore.multiple }"
+      >
         <div v-if="req.items.length === 0" class="share__empty">
           <div class="share__empty-icon">
             <Icon name="folder-open" :size="20" :stroke-width="1.4" />
@@ -188,18 +266,25 @@
           </div>
 
           <div id="listing" class="list file-icons">
-            <item
-              v-for="item in req.items.slice(0, showLimit)"
-              :key="base64(item.name)"
-              v-bind:index="item.index"
-              v-bind:name="item.name"
-              v-bind:isDir="item.isDir"
-              v-bind:url="item.url"
-              v-bind:modified="item.modified"
-              v-bind:type="item.type"
-              v-bind:size="item.size"
-              readOnly
-            />
+            <div
+              class="listing-grid-role"
+              role="grid"
+              aria-readonly="true"
+              :aria-label="t('files.files')"
+            >
+              <item
+                v-for="item in req.items.slice(0, showLimit)"
+                :key="base64(item.name)"
+                v-bind:index="item.index"
+                v-bind:name="item.name"
+                v-bind:isDir="item.isDir"
+                v-bind:url="item.url"
+                v-bind:modified="item.modified"
+                v-bind:type="item.type"
+                v-bind:size="item.size"
+                readOnly
+              />
+            </div>
             <button
               v-if="req.items.length > showLimit"
               type="button"
@@ -244,8 +329,15 @@ import dayjs from "dayjs";
 import { Base64 } from "js-base64";
 import { createURL } from "@/api/utils";
 import HeaderBar from "@/components/header/HeaderBar.vue";
+import BrandName from "@/components/BrandName.vue";
+import UiButton from "@/components/ui/UiButton.vue";
+import { useAuthStore } from "@/stores/auth";
+import { useBrandLogo } from "@/composables/useBrandLogo";
+import { brand, hideLoginButton } from "@/utils/constants";
 import Breadcrumbs from "@/components/Breadcrumbs.vue";
 import Errors from "@/views/Errors.vue";
+import DropBox from "@/components/files/DropBox.vue";
+import type { DropBoxInfo } from "@/api/pub";
 import QrcodeVue from "qrcode.vue";
 import Item from "@/components/files/ListingItem.vue";
 import { useFileStore } from "@/stores/file";
@@ -256,6 +348,7 @@ import { useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { StatusError } from "@/api/utils";
 import { copy } from "@/utils/clipboard";
+import { startDownload } from "@/utils/download";
 
 const error = ref<StatusError | null>(null);
 const showLimit = ref<number>(100);
@@ -263,6 +356,7 @@ const password = ref<string>("");
 const attemptedPasswordLogin = ref<boolean>(false);
 const hash = ref<string>("");
 const token = ref<string>("");
+const dropBox = ref<DropBoxInfo | null>(null);
 
 const $showError = inject<IToastError>("$showError")!;
 const $showSuccess = inject<IToastSuccess>("$showSuccess")!;
@@ -272,6 +366,8 @@ const { t } = useI18n({});
 const route = useRoute();
 const fileStore = useFileStore();
 const layoutStore = useLayoutStore();
+const authStore = useAuthStore();
+const { logoURL } = useBrandLogo();
 
 watch(route, () => {
   showLimit.value = 100;
@@ -296,10 +392,12 @@ const iconColorClass = computed(() =>
         type: req.value.type,
         name: req.value.name,
       })
-    : "bg-zinc-100 text-zinc-600"
+    : "kind-other"
 );
 
 const link = computed(() => (req.value ? api.getDownloadURL(req.value) : ""));
+// 4.2: a download-limited link (the server sends what's left).
+const limited = computed(() => req.value?.downloadsLeft !== undefined);
 const raw = computed(() => {
   if (!req.value) return "";
   // For single-file shares, the file itself is the resource; for folders,
@@ -308,10 +406,13 @@ const raw = computed(() => {
     const sel = req.value.items[fileStore.selected[0]];
     if (!sel) return "";
     return createURL(`api/public/dl/${hash.value}${sel.path}`, {
+      inline: "true",
       token: token.value,
     });
   }
+  // inline: previews don't count as downloads (4.2).
   return createURL(`api/public/dl/${hash.value}${req.value.path ?? ""}`, {
+    inline: "true",
     token: token.value,
   });
 });
@@ -331,7 +432,7 @@ const modTime = computed(() =>
     : new Date().toLocaleString()
 );
 
-const base64 = (name: any) => Base64.encodeURI(name);
+const base64 = (name: string) => Base64.encodeURI(name);
 
 const fetchData = async () => {
   fileStore.reload = false;
@@ -351,6 +452,12 @@ const fetchData = async () => {
 
   try {
     const file = await api.fetch(url, password.value);
+    if (file.dropBox) {
+      dropBox.value = file.dropBox;
+      document.title = `Send files to ${file.dropBox.name} - ${document.title}`;
+      return;
+    }
+    dropBox.value = null;
     file.hash = hash.value;
     token.value = file.token || "";
     fileStore.updateRequest(file);
@@ -376,28 +483,18 @@ const isSingleFile = () =>
   fileStore.selectedCount === 1 &&
   !req.value?.items[fileStore.selected[0]].isDir;
 
+// One file downloads as it is; several, or the whole share, go through the
+// shared helper (zip, or the format prompt when the admin asked for it).
 const download = () => {
   if (!req.value) return;
-  if (isSingleFile()) {
-    api.download(
-      null,
-      hash.value,
-      token.value,
-      req.value.items[fileStore.selected[0]].path
-    );
-    return;
-  }
-  layoutStore.showHover({
-    prompt: "download",
-    confirm: (format: DownloadFormat) => {
-      if (req.value === null) return;
-      layoutStore.closeHovers();
-      const files: string[] = [];
-      for (const i of fileStore.selected) {
-        files.push(req.value.items[i].path);
-      }
-      api.download(format, hash.value, token.value, ...files);
-    },
+  const r = req.value;
+  const paths = fileStore.selected.map((i) => r.items[i].path);
+  startDownload({
+    file: isSingleFile()
+      ? () => api.download(null, hash.value, token.value, paths[0])
+      : undefined,
+    archive: (format) =>
+      api.download(format, hash.value, token.value, ...paths),
   });
 };
 
@@ -441,16 +538,48 @@ onBeforeUnmount(() => {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  background: var(--color-canvas, #fafaf9);
-  color: var(--color-ink-1, #18181b);
-  font-family: var(--font-sans, system-ui);
+  align-items: stretch;
+  background: var(--color-canvas);
+  color: var(--color-ink-1);
+  font-family: var(--font-sans);
+}
+
+/* ── Public visitor (Phase 6, 5.5): branding in the bar, content centred
+   in a column, the multi-select pill kept off-screen until used. */
+.share__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 600;
+  flex-shrink: 0;
+  margin-right: var(--space-2);
+}
+.share__brand-logo {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+}
+.share--public .share__body {
+  max-width: 1120px;
+  margin: 0 auto;
+}
+.share #multiple-selection {
+  position: fixed;
+}
+.share #multiple-selection:not(.active) {
+  visibility: hidden;
+}
+/* A share that can't be shown: the error card centred in the page. */
+.share .error-page {
+  min-height: 0;
+  flex: 1;
 }
 
 /* ── Shared button styles ──────────────────────────────────────────── */
 .share-btn {
   height: 30px;
   padding: 0 12px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   font-family: inherit;
   font-size: 12.5px;
   font-weight: 500;
@@ -467,30 +596,30 @@ onBeforeUnmount(() => {
 }
 
 .share-btn:focus-visible {
-  outline: 2px solid var(--color-accent-ring, rgba(110, 114, 217, 0.3));
+  outline: 2px solid var(--color-accent-ring);
   outline-offset: 1px;
 }
 
 .share-btn--ghost {
-  background: var(--color-surface, #fff);
-  border-color: var(--color-line, #ececec);
-  color: var(--color-ink-2, #52525b);
+  background: var(--color-surface);
+  border-color: var(--color-line);
+  color: var(--color-ink-2);
 }
 
 .share-btn--ghost:hover {
-  background: var(--color-elevated, #f4f4f5);
-  color: var(--color-ink-1, #18181b);
+  background: var(--color-elevated);
+  color: var(--color-ink-1);
 }
 
 .share-btn--primary {
   background: var(--accent-gradient);
-  border-color: var(--color-accent, #6e72d9);
-  color: white;
+  border-color: var(--color-accent);
+  color: var(--color-on-accent);
 }
 
 .share-btn--primary:hover:not(:disabled) {
   background: var(--accent-gradient-strong);
-  border-color: var(--color-accent-strong, #575cc7);
+  border-color: var(--color-accent-strong);
 }
 
 .share-btn:disabled {
@@ -499,9 +628,9 @@ onBeforeUnmount(() => {
 }
 
 .share-btn__counter {
-  background: rgba(255, 255, 255, 0.22);
+  background: var(--media-active);
   padding: 1px 7px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   font-size: 11px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -516,7 +645,7 @@ onBeforeUnmount(() => {
   justify-content: center;
   gap: 8px;
   padding: 24px;
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
   font-size: 13px;
 }
 
@@ -541,63 +670,29 @@ onBeforeUnmount(() => {
   overflow: hidden;
 }
 
-.share__gate-mesh {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 0;
-  background:
-    radial-gradient(
-      ellipse 60% 50% at 20% 25%,
-      rgba(110, 114, 217, 0.18) 0%,
-      transparent 65%
-    ),
-    radial-gradient(
-      ellipse 60% 50% at 80% 75%,
-      rgba(244, 114, 182, 0.14) 0%,
-      transparent 65%
-    );
-}
-
-html.dark .share__gate-mesh {
-  background:
-    radial-gradient(
-      ellipse 60% 50% at 20% 25%,
-      rgba(110, 114, 217, 0.32) 0%,
-      transparent 65%
-    ),
-    radial-gradient(
-      ellipse 60% 50% at 80% 75%,
-      rgba(168, 85, 247, 0.2) 0%,
-      transparent 65%
-    );
-}
-
 .share__gate-card {
   position: relative;
   z-index: 1;
   width: 100%;
   max-width: 400px;
-  background: var(--color-surface, #fff);
-  border: 1px solid var(--color-line, #ececec);
-  border-radius: 14px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
   padding: 26px 24px 22px;
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
   gap: 6px;
-  box-shadow:
-    0 24px 48px -16px rgba(0, 0, 0, 0.15),
-    0 0 0 1px rgba(0, 0, 0, 0.02);
+  box-shadow: var(--shadow-2);
 }
 
 .share__gate-icon {
   width: 44px;
   height: 44px;
-  border-radius: 12px;
-  background: var(--color-accent-soft, rgba(110, 114, 217, 0.1));
-  color: var(--color-accent, #6e72d9);
+  border-radius: var(--radius-lg);
+  background: var(--color-accent-soft);
+  color: var(--color-accent-ink);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -609,7 +704,7 @@ html.dark .share__gate-mesh {
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
 }
 
 .share__gate-title {
@@ -617,14 +712,14 @@ html.dark .share__gate-mesh {
   font-weight: 600;
   margin: 0;
   letter-spacing: -0.01em;
-  color: var(--color-ink-1, #18181b);
+  color: var(--color-ink-1);
 }
 
 .share__gate-message {
   margin: 4px 0 14px;
   font-size: 13px;
   line-height: 1.5;
-  color: var(--color-ink-2, #52525b);
+  color: var(--color-ink-2);
   max-width: 280px;
 }
 
@@ -632,12 +727,12 @@ html.dark .share__gate-mesh {
   width: 100%;
   height: 36px;
   padding: 0 12px;
-  border: 1px solid var(--color-line, #ececec);
-  border-radius: 8px;
-  background: var(--color-surface, #fff);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
   font: inherit;
   font-size: 14px;
-  color: var(--color-ink-1, #18181b);
+  color: var(--color-ink-1);
   outline: none;
   text-align: center;
   letter-spacing: 0.1em;
@@ -647,13 +742,13 @@ html.dark .share__gate-mesh {
 }
 
 .share__gate-input:focus {
-  border-color: var(--color-accent, #6e72d9);
-  box-shadow: 0 0 0 3px var(--color-accent-ring, rgba(110, 114, 217, 0.3));
+  border-color: var(--color-accent);
+  box-shadow: var(--focus-halo);
 }
 
 .share__gate-input.is-error {
   border-color: var(--status-danger-fill);
-  box-shadow: 0 0 0 3px var(--status-danger-soft);
+  box-shadow: var(--focus-halo-soft);
 }
 
 .share__gate-error {
@@ -676,11 +771,18 @@ html.dark .share__gate-mesh {
 /* ── Content body ──────────────────────────────────────────────────── */
 .share__body {
   flex: 1;
+  /* Fill the page: the file list's names shrink (they truncate), so its
+     content no longer props the column open. */
+  width: 100%;
+  box-sizing: border-box;
   display: grid;
   grid-template-columns: 360px 1fr;
   gap: 24px;
   padding: 24px 32px 40px;
   align-items: start;
+  /* The body fills the page; without this its spare height went into the
+     rows, opening a gap between the stacked cards on a phone. */
+  align-content: start;
 }
 
 @media (max-width: 840px) {
@@ -704,9 +806,9 @@ html.dark .share__gate-mesh {
 }
 
 .share__info-card {
-  background: var(--color-surface, #fff);
-  border: 1px solid var(--color-line, #ececec);
-  border-radius: 12px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
   padding: 18px 18px 16px;
   display: flex;
   flex-direction: column;
@@ -716,7 +818,7 @@ html.dark .share__gate-mesh {
 .share__info-icon {
   width: 52px;
   height: 52px;
-  border-radius: 14px;
+  border-radius: var(--radius-lg);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -728,7 +830,7 @@ html.dark .share__gate-mesh {
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
 }
 
 .share__info-name {
@@ -736,7 +838,7 @@ html.dark .share__gate-mesh {
   font-weight: 600;
   letter-spacing: -0.005em;
   margin: -2px 0 4px;
-  color: var(--color-ink-1, #18181b);
+  color: var(--color-ink-1);
   word-break: break-word;
   line-height: 1.25;
 }
@@ -756,13 +858,13 @@ html.dark .share__gate-mesh {
 }
 
 .share__info-meta dt {
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
   font-weight: 500;
 }
 
 .share__info-meta dd {
   margin: 0;
-  color: var(--color-ink-1, #18181b);
+  color: var(--color-ink-1);
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
@@ -780,11 +882,28 @@ html.dark .share__gate-mesh {
   font-size: 13px;
 }
 
+.share__info-limit {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  margin: 0 0 12px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: var(--color-elevated);
+  color: var(--color-ink-2);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.share__info-limit :deep(svg) {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
 .share__info-preview {
-  border: 1px solid var(--color-line, #ececec);
-  border-radius: 10px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
   overflow: hidden;
-  background: var(--color-canvas, #fafaf9);
+  background: var(--color-canvas);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -807,9 +926,9 @@ html.dark .share__gate-mesh {
 .share__info-qr {
   margin-top: 6px;
   padding: 14px;
-  background: var(--color-canvas, #fafaf9);
-  border: 1px dashed var(--color-line, #ececec);
-  border-radius: 10px;
+  background: var(--color-canvas);
+  border: 1px dashed var(--color-line);
+  border-radius: var(--radius-md);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -818,19 +937,29 @@ html.dark .share__gate-mesh {
 
 .share__info-qr-caption {
   font-size: 11px;
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
 }
 
 .share__info-qr :deep(canvas),
 .share__info-qr :deep(svg) {
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
 }
 
 /* ── File listing ──────────────────────────────────────────────────── */
+/* No checkbox column until "Select multiple" is on: it left an empty
+   indent before every name. The name takes over the checkbox's track (every
+   list layout starts with that 28px column), so the other cells keep theirs.
+   The #listing in the selectors outranks the listing's own rules. */
+.share__list:not(.share__list--selecting) :deep(#listing .item__select) {
+  display: none;
+}
+.share__list:not(.share__list--selecting) :deep(#listing .item__name) {
+  grid-column: 1 / 3;
+}
 .share__list {
-  background: var(--color-surface, #fff);
-  border: 1px solid var(--color-line, #ececec);
-  border-radius: 12px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
   overflow: hidden;
 }
 
@@ -839,7 +968,7 @@ html.dark .share__gate-mesh {
   align-items: baseline;
   gap: 8px;
   padding: 14px 18px 10px;
-  border-bottom: 1px solid var(--color-line, #ececec);
+  border-bottom: 1px solid var(--color-line);
 }
 
 .share__list-title {
@@ -847,12 +976,12 @@ html.dark .share__gate-mesh {
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
 }
 
 .share__list-count {
   font-size: 11.5px;
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
   font-variant-numeric: tabular-nums;
 }
 
@@ -864,18 +993,18 @@ html.dark .share__gate-mesh {
   width: 100%;
   padding: 12px;
   text-align: center;
-  background: var(--color-canvas, #fafaf9);
+  background: var(--color-canvas);
   border: 0;
-  border-top: 1px solid var(--color-line, #ececec);
+  border-top: 1px solid var(--color-line);
   font-family: inherit;
   font-size: 12.5px;
   font-weight: 500;
-  color: var(--color-accent, #6e72d9);
+  color: var(--color-accent-ink);
   cursor: pointer;
 }
 
 .share__show-more:hover {
-  background: var(--color-elevated, #f4f4f5);
+  background: var(--color-elevated);
 }
 
 /* Multi-select pill (only shows when fileStore.multiple is on) */
@@ -888,13 +1017,13 @@ html.dark .share__gate-mesh {
   align-items: center;
   gap: 8px;
   padding: 6px 6px 6px 14px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   /* Use inverse-surface so the pill stays dark in both themes */
-  background: var(--color-inverse-surface, #18181b);
-  color: white;
+  background: var(--color-inverse-surface);
+  color: var(--media-ink);
   font-size: 13px;
   font-weight: 500;
-  box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.3);
+  box-shadow: var(--shadow-2);
   transition: transform 0.22s cubic-bezier(0.4, 0, 0.2, 1);
   z-index: 999;
 }
@@ -910,16 +1039,16 @@ html.dark .share__gate-mesh {
 .share__multi-divider {
   width: 1px;
   height: 16px;
-  background: rgba(255, 255, 255, 0.18);
+  background: var(--media-line);
 }
 
 .share__multi-close {
   width: 28px;
   height: 28px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: transparent;
   border: 0;
-  color: white;
+  color: var(--media-ink);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -927,7 +1056,7 @@ html.dark .share__gate-mesh {
 }
 
 .share__multi-close:hover {
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--media-hover);
 }
 
 /* ── Empty state ───────────────────────────────────────────────────── */
@@ -943,9 +1072,9 @@ html.dark .share__gate-mesh {
 .share__empty-icon {
   width: 44px;
   height: 44px;
-  border-radius: 12px;
-  background: var(--color-elevated, #f4f4f5);
-  color: var(--color-ink-3, #a1a1aa);
+  border-radius: var(--radius-lg);
+  background: var(--color-elevated);
+  color: var(--color-ink-3);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -955,12 +1084,12 @@ html.dark .share__gate-mesh {
 .share__empty-title {
   font-size: 13.5px;
   font-weight: 600;
-  color: var(--color-ink-1, #18181b);
+  color: var(--color-ink-1);
 }
 
 .share__empty-hint {
   font-size: 12px;
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
   max-width: 320px;
   line-height: 1.45;
 }

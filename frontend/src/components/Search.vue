@@ -16,7 +16,7 @@
     >
       <Icon name="search" :size="14" class="text-[var(--color-ink-2)]" />
       <span class="search-trigger__label">Search</span>
-      <kbd class="search-kbd">⌘K</kbd>
+      <kbd class="search-kbd">{{ paletteKey }}</kbd>
     </button>
 
     <!-- Active: input field overlay, mirrors the trigger's chrome -->
@@ -36,16 +36,34 @@
       <span v-show="results.length > 0" class="search-count">
         {{ results.length }}
       </span>
-      <kbd v-if="!ongoing" class="search-kbd">⌘K</kbd>
+      <kbd v-if="!ongoing" class="search-kbd">{{ paletteKey }}</kbd>
     </div>
 
     <div
-      v-show="active && (results.length > 0 || showEmptyState)"
+      v-show="active && (results.length > 0 || showEmptyState || showTips)"
       id="result"
       ref="result"
     >
+      <!-- Nothing typed yet: what the search box understands (4.0 5.3). -->
+      <div v-if="showTips" class="search-tips" data-testid="search-tips">
+        <span class="search-tips__title">Try</span>
+        <button
+          v-for="ex in SEARCH_EXAMPLES"
+          :key="ex.query"
+          type="button"
+          class="search-tips__example"
+          :title="ex.label"
+          @mousedown.prevent
+          @click="prompt = ex.query"
+        >
+          {{ ex.query }}
+        </button>
+      </div>
       <!-- Empty state: query typed, no matches, not still searching -->
-      <div v-if="results.length === 0 && showEmptyState" class="search-empty">
+      <div
+        v-else-if="results.length === 0 && showEmptyState"
+        class="search-empty"
+      >
         <Icon name="search-x" :size="18" :stroke-width="1.4" />
         <span>No results for &ldquo;{{ prompt }}&rdquo;</span>
       </div>
@@ -63,22 +81,43 @@
           </router-link>
         </li>
       </ul>
+      <button
+        v-if="canSave"
+        type="button"
+        class="search-save"
+        data-testid="search-save"
+        @mousedown.prevent
+        @click="saveSearch"
+      >
+        <Icon name="folder-search" :size="14" />
+        <span>Save this search</span>
+        <span class="search-save__hint">keeps it in the sidebar</span>
+      </button>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import Icon from "@/components/Icon.vue";
+import { keyLabel } from "@/utils/keys";
 import { useFileStore } from "@/stores/file";
 import { useLayoutStore } from "@/stores/layout";
 
 import url from "@/utils/url";
 import { searchSmart } from "@/utils/searchSmart";
+import type { SearchHit } from "@/api/tags";
 import { fileIcon, fileIconColor } from "@/utils/fileIcon";
 import { computed, inject, onMounted, ref, watch, onUnmounted } from "vue";
 import { useRoute } from "vue-router";
 import { storeToRefs } from "pinia";
 import { StatusError } from "@/api/utils";
+import {
+  SEARCH_EXAMPLES,
+  useSaveSearchDialog,
+} from "@/composables/useSavedSearches";
+import { dirFromFilesUrl } from "@/composables/listing/useLiveListing";
+
+const paletteKey = keyLabel("⌘K");
 
 const layoutStore = useLayoutStore();
 const fileStore = useFileStore();
@@ -89,7 +128,7 @@ const { currentPromptName } = storeToRefs(layoutStore);
 const prompt = ref<string>("");
 const active = ref<boolean>(false);
 const ongoing = ref<boolean>(false);
-const results = ref<any[]>([]);
+const results = ref<SearchHit[]>([]);
 const resultsCount = ref<number>(50);
 
 const $showError = inject<IToastError>("$showError")!;
@@ -165,6 +204,28 @@ const showEmptyState = computed(
   () => prompt.value.trim().length >= 2 && !ongoing.value
 );
 
+// Saved searches (4.0 5.3): tips while the box is empty, and a "Save this
+// search" row once there's a query.
+const saveDialog = useSaveSearchDialog();
+const showTips = computed(() => prompt.value.trim() === "");
+const canSave = computed(() => prompt.value.trim().length >= SEARCH_MIN_CHARS);
+
+const searchBase = (): string => {
+  let path = route.path;
+  if (!fileStore.isListing) {
+    path = url.removeLastDir(path) + "/";
+  }
+  return path;
+};
+
+const saveSearch = () => {
+  const query = prompt.value.trim();
+  const folder =
+    fileStore.req?.savedSearch?.folder ?? dirFromFilesUrl(searchBase()) ?? "/";
+  layoutStore.closeHovers();
+  saveDialog.openNew(query, folder);
+};
+
 // Click-outside-to-close: when the search overlay is active and the user
 // clicks anywhere outside the #search root, dismiss it. Critical at narrow
 // widths where the input renders as a floating overlay over the header.
@@ -223,10 +284,7 @@ const abortLastSearch = () => {
 const runSearch = async () => {
   if (prompt.value.trim() === "") return;
 
-  let path = route.path;
-  if (!fileStore.isListing) {
-    path = url.removeLastDir(path) + "/";
-  }
+  const path = searchBase();
 
   ongoing.value = true;
   try {
@@ -241,9 +299,9 @@ const runSearch = async () => {
     await searchSmart(path, prompt.value, searchAbortController.signal, (hit) =>
       results.value.push(hit)
     );
-  } catch (error: any) {
+  } catch (error) {
     if (error instanceof StatusError && error.is_canceled) return;
-    $showError(error);
+    $showError(error instanceof Error ? error : String(error));
   }
   ongoing.value = false;
 };

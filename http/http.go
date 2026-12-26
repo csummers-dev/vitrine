@@ -1,22 +1,25 @@
 package fbhttp
 
 import (
+	"context"
 	"io/fs"
 	"log"
 	"net/http"
 
 	"github.com/gorilla/mux"
 
-	"github.com/csummers-dev/vitrine/v3/audit"
-	"github.com/csummers-dev/vitrine/v3/foldersize"
-	"github.com/csummers-dev/vitrine/v3/jobs"
-	"github.com/csummers-dev/vitrine/v3/jobstore"
-	"github.com/csummers-dev/vitrine/v3/searchindex"
-	"github.com/csummers-dev/vitrine/v3/settings"
-	"github.com/csummers-dev/vitrine/v3/storage"
-	"github.com/csummers-dev/vitrine/v3/tags"
-	"github.com/csummers-dev/vitrine/v3/trash"
-	"github.com/csummers-dev/vitrine/v3/webhooks"
+	"github.com/csummers-dev/vitrine/v4/audit"
+	"github.com/csummers-dev/vitrine/v4/events"
+	"github.com/csummers-dev/vitrine/v4/foldersize"
+	"github.com/csummers-dev/vitrine/v4/jobs"
+	"github.com/csummers-dev/vitrine/v4/jobstore"
+	"github.com/csummers-dev/vitrine/v4/searchindex"
+	"github.com/csummers-dev/vitrine/v4/settings"
+	"github.com/csummers-dev/vitrine/v4/share"
+	"github.com/csummers-dev/vitrine/v4/storage"
+	"github.com/csummers-dev/vitrine/v4/tags"
+	"github.com/csummers-dev/vitrine/v4/trash"
+	"github.com/csummers-dev/vitrine/v4/webhooks"
 )
 
 type modifyRequest struct {
@@ -66,6 +69,14 @@ func NewHandler(
 
 	tokenExpirationTime := server.GetTokenExpirationTime(DefaultTokenExpirationTime)
 	api.Handle("/login", monkey(loginHandler(tokenExpirationTime), ""))
+	api.Handle("/login/2fa", monkey(twoFactorLoginHandler(tokenExpirationTime), "")).Methods("POST")
+	api.Handle("/auth/oidc/login", monkey(oidcLoginHandler, "")).Methods("GET")
+	api.Handle("/auth/oidc/callback", monkey(oidcCallbackHandler(tokenExpirationTime), "")).Methods("GET")
+	api.Handle("/2fa", monkey(twoFactorGetHandler, "")).Methods("GET")
+	api.Handle("/2fa/setup", monkey(twoFactorSetupHandler, "")).Methods("POST")
+	api.Handle("/2fa/enable", monkey(twoFactorEnableHandler, "")).Methods("POST")
+	api.Handle("/2fa/disable", monkey(twoFactorDisableHandler, "")).Methods("POST")
+	api.Handle("/2fa/recovery", monkey(twoFactorRecoveryHandler, "")).Methods("POST")
 	api.Handle("/signup", monkey(signupHandler, ""))
 	api.Handle("/renew", monkey(renewHandler(tokenExpirationTime), ""))
 
@@ -75,6 +86,7 @@ func NewHandler(
 	users.Handle("/{id:[0-9]+}", monkey(userPutHandler, "")).Methods("PUT")
 	users.Handle("/{id:[0-9]+}", monkey(userGetHandler, "")).Methods("GET")
 	users.Handle("/{id:[0-9]+}", monkey(userDeleteHandler, "")).Methods("DELETE")
+	users.Handle("/{id:[0-9]+}/2fa", monkey(userTwoFactorHandler, "")).Methods("GET", "DELETE")
 
 	api.PathPrefix("/resources/recursive").Handler(monkey(resourceGetRecursiveHandler, "/api/resources/recursive")).Methods("GET")
 	api.PathPrefix("/resources").Handler(monkey(resourceGetHandler, "/api/resources")).Methods("GET")
@@ -144,7 +156,17 @@ func NewHandler(
 	// .avi, …) are remuxed/transcoded to a cached, seekable MP4.
 	api.PathPrefix("/transcode").Handler(monkey(transcodeHandler(), "/api/transcode")).Methods("GET")
 
+	// Storage view (4.0 5.1): the size tree must register before /usage,
+	// whose prefix would otherwise swallow it.
+	api.PathPrefix("/usage/tree").
+		Handler(monkey(usageTreeHandler(newUsageTreeCache(events.Subscribe)), "/api/usage/tree")).Methods("GET")
 	api.PathPrefix("/usage").Handler(monkey(diskUsage, "/api/usage")).Methods("GET")
+
+	// Duplicate finder (4.0 5.2): one background scan per user.
+	dupeScans := newDupeScanManager()
+	api.Handle("/dupes/scan", monkey(dupesStartHandler(dupeScans), "")).Methods("POST")
+	api.Handle("/dupes/scan", monkey(dupesGetHandler(dupeScans), "")).Methods("GET")
+	api.Handle("/dupes/scan", monkey(dupesStopHandler(dupeScans), "")).Methods("DELETE")
 
 	// Tags CRUD (v1.3 S2). All scoped to authenticated user.
 	api.Handle("/tags", monkey(tagsListHandler, "")).Methods("GET")
@@ -170,6 +192,10 @@ func NewHandler(
 	api.Handle("/settings", monkey(settingsGetHandler, "")).Methods("GET")
 	api.Handle("/settings", monkey(settingsPutHandler, "")).Methods("PUT")
 
+	// Database-upgrade notice for admins (4.0 Phase 6, 5.7).
+	api.Handle("/upgrade-notice", monkey(upgradeNoticeGetHandler, "")).Methods("GET")
+	api.Handle("/upgrade-notice", monkey(upgradeNoticeDeleteHandler, "")).Methods("DELETE")
+
 	// Audit log (v1.3 S8-1). Admin-only; read-only — the log itself is
 	// populated by the S1-5 events-bus subscriber.
 	api.Handle("/audit", monkey(auditGetHandler(auditLog), "")).Methods("GET")
@@ -185,8 +211,12 @@ func NewHandler(
 	api.Handle("/webhooks/{id:[0-9]+}", monkey(webhooksUpdateHandler(webhookStore), "")).Methods("PUT")
 	api.Handle("/webhooks/{id:[0-9]+}", monkey(webhooksDeleteHandler(webhookStore), "")).Methods("DELETE")
 	api.Handle("/webhooks/{id:[0-9]+}/test", monkey(webhooksTestHandler(webhookStore, webhookDispatcher), "")).Methods("POST")
+	api.Handle("/webhooks/{id:[0-9]+}/secret", monkey(webhooksSecretHandler(webhookStore), "")).Methods("POST", "DELETE")
 
 	api.PathPrefix("/raw").Handler(monkey(rawHandler, "/api/raw")).Methods("GET")
+	// 4.0 3.6: photo-map tiles, fetched and cached by the server.
+	api.Handle("/tiles/{z:[0-9]+}/{x:[0-9]+}/{y:[0-9]+}",
+		monkey(tilesHandler(fileCache, server.MapTileURL()), "")).Methods("GET")
 	api.PathPrefix("/preview/{size}/{path:.*}").
 		Handler(monkey(previewHandler(imgSvc, fileCache, server.EnableThumbnails, server.ResizePreview), "/api/preview")).Methods("GET")
 
@@ -199,7 +229,35 @@ func NewHandler(
 	// In-memory search index (2.4.0 Stage 5 / H): per-user name+path index,
 	// lazily built + kept fresh off the events bus, so search answers from
 	// memory instead of walking the tree on every keystroke. Server-lifetime.
+	// Live updates (4.0 Phase 2.3): one server-sent-events stream per tab.
+	hub := newStreamHub(events.Subscribe)
+	streamsMu.Lock()
+	streams = hub
+	streamsMu.Unlock()
+	api.Handle("/events/stream", monkey(eventsStreamHandler(hub), "")).Methods("GET")
+
+	// Share usage counts (4.0 Phase 4.2), written once a second.
+	counter := share.NewCounter(store.Share, func(l *share.Link) {
+		events.Publish(events.ShareAccessed{
+			Base:         events.NewBase(l.UserID, ""),
+			Path:         l.Path,
+			ShareID:      l.Hash,
+			Views:        l.Views,
+			Downloads:    l.Downloads,
+			LastAccessAt: l.LastAccessAt,
+		})
+	})
+	counterCtx, stopCounter := context.WithCancel(context.Background())
+	shareCounterMu.Lock()
+	shareCounter, shareCounterStop = counter, stopCounter
+	shareCounterMu.Unlock()
+	go counter.Run(counterCtx, log.Printf)
+
 	searchIndex := searchindex.New()
+	// Backstop for changes made outside vitrine (downloaders, SMB, the host
+	// shell), which publish no events: an index older than this rebuilds in
+	// the background on the next search.
+	searchIndex.SetMaxAge(server.GetSearchIndexMaxAge(searchindex.DefaultMaxAge))
 	// Order matters: the more-specific /search/recursive + /search/rebuild
 	// routes must register before the plain /search catch-all, otherwise the
 	// catch-all would swallow them.
@@ -212,6 +270,7 @@ func NewHandler(
 	public := api.PathPrefix("/public").Subrouter()
 	public.PathPrefix("/dl").Handler(monkey(publicDlHandler, "/api/public/dl/")).Methods("GET")
 	public.PathPrefix("/share").Handler(monkey(publicShareHandler, "/api/public/share/")).Methods("GET")
+	public.PathPrefix("/upload").Handler(monkey(publicUploadHandler, "/api/public/upload/")).Methods("POST")
 
 	return stripPrefix(server.BaseURL, r), nil
 }

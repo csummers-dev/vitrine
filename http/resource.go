@@ -19,11 +19,11 @@ import (
 	"github.com/shirou/gopsutil/v4/disk"
 	"github.com/spf13/afero"
 
-	fberrors "github.com/csummers-dev/vitrine/v3/errors"
-	"github.com/csummers-dev/vitrine/v3/events"
-	"github.com/csummers-dev/vitrine/v3/files"
-	"github.com/csummers-dev/vitrine/v3/fileutils"
-	"github.com/csummers-dev/vitrine/v3/trash"
+	fberrors "github.com/csummers-dev/vitrine/v4/errors"
+	"github.com/csummers-dev/vitrine/v4/events"
+	"github.com/csummers-dev/vitrine/v4/files"
+	"github.com/csummers-dev/vitrine/v4/fileutils"
+	"github.com/csummers-dev/vitrine/v4/trash"
 )
 
 var resourceGetHandler = withUser(func(w http.ResponseWriter, r *http.Request, d *data) (int, error) {
@@ -525,6 +525,8 @@ type RecursiveEntry struct {
 	Size    int64     `json:"size"`
 	ModTime time.Time `json:"modified"`
 	IsDir   bool      `json:"isDir"`
+	// Type is set by the search endpoint only (listing file type).
+	Type string `json:"type,omitempty"`
 }
 
 // resourceGetRecursiveHandler returns a flat list of every file and directory

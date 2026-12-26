@@ -25,6 +25,16 @@
               autocomplete="off"
               spellcheck="false"
               :placeholder="placeholder"
+              :aria-label="placeholder"
+              role="combobox"
+              aria-autocomplete="list"
+              aria-expanded="true"
+              aria-controls="cmd-palette-list"
+              :aria-activedescendant="
+                selectedIndex >= 0 && flatResults.length
+                  ? `cmd-palette-opt-${selectedIndex}`
+                  : undefined
+              "
               class="cmd-palette__input"
               @keydown="onInputKeydown"
             />
@@ -32,7 +42,12 @@
           </div>
 
           <!-- Results -->
-          <div ref="resultsEl" class="cmd-palette__results">
+          <div
+            ref="resultsEl"
+            class="cmd-palette__results"
+            tabindex="0"
+            aria-label="Results"
+          >
             <!-- G7: while a backend search is in flight, render an
                  inline loading row at the top so the palette doesn't
                  look empty during slow searches. Sits ABOVE static
@@ -42,6 +57,7 @@
             <div
               v-if="isSearching && flatResults.length === 0"
               class="cmd-palette__searching"
+              role="status"
             >
               <Icon
                 name="loader-circle"
@@ -53,41 +69,64 @@
             <div
               v-else-if="flatResults.length === 0"
               class="cmd-palette__empty"
+              role="status"
             >
               <Icon name="search-x" :size="18" :stroke-width="1.4" />
               <span>No results for &ldquo;{{ query }}&rdquo;</span>
             </div>
 
-            <template v-for="group in groupedResults" :key="group.id">
-              <div class="cmd-palette__group-header">
-                {{ group.label }}
-              </div>
-              <button
-                v-for="cmd in group.items"
-                :key="cmd.id"
-                type="button"
-                :class="[
-                  'cmd-palette__row',
-                  selectedIndex === cmd._flatIndex &&
-                    'cmd-palette__row--selected',
-                ]"
-                :data-flat-index="cmd._flatIndex"
-                @click="run(cmd)"
-                @mousemove="selectedIndex = cmd._flatIndex"
+            <!-- A combobox list (7.1): the input keeps focus, the
+                 highlighted row is its active descendant. -->
+            <div
+              id="cmd-palette-list"
+              role="listbox"
+              aria-label="Results"
+              class="cmd-palette__list"
+            >
+              <div
+                v-for="group in groupedResults"
+                :key="group.id"
+                role="group"
+                :aria-labelledby="`cmd-palette-group-${group.id}`"
               >
-                <Icon
-                  :name="cmd.icon"
-                  :size="15"
-                  :stroke-width="1.6"
-                  class="cmd-palette__row-icon"
-                  :style="{ color: 'var(--color-ink-2, #52525b)' }"
-                />
-                <span class="cmd-palette__row-label">{{ cmd.label }}</span>
-                <span v-if="cmd.hint" class="cmd-palette__row-hint">{{
-                  cmd.hint
-                }}</span>
-              </button>
-            </template>
+                <div
+                  :id="`cmd-palette-group-${group.id}`"
+                  class="cmd-palette__group-header"
+                >
+                  {{ group.label }}
+                </div>
+                <div
+                  v-for="cmd in group.items"
+                  :id="`cmd-palette-opt-${cmd._flatIndex}`"
+                  :key="cmd.id"
+                  role="option"
+                  :aria-selected="selectedIndex === cmd._flatIndex"
+                  :class="[
+                    'cmd-palette__row',
+                    selectedIndex === cmd._flatIndex &&
+                      'cmd-palette__row--selected',
+                  ]"
+                  :data-flat-index="cmd._flatIndex"
+                  @click="run(cmd)"
+                  @mousemove="selectedIndex = cmd._flatIndex"
+                >
+                  <Icon
+                    :name="cmd.icon"
+                    :size="15"
+                    :stroke-width="1.6"
+                    class="cmd-palette__row-icon"
+                    :style="{ color: 'var(--color-ink-2)' }"
+                  />
+                  <span class="cmd-palette__row-label">{{ cmd.label }}</span>
+                  <span
+                    v-if="cmd.hint"
+                    class="cmd-palette__row-hint"
+                    :title="cmd.hint"
+                    >{{ cmd.hint }}</span
+                  >
+                </div>
+              </div>
+            </div>
           </div>
 
           <!-- Footer -->
@@ -361,8 +400,11 @@ const commands = computed<Command[]>(() => {
   // grouping pass below sorts by group order regardless of order
   // here, but keeping the array in display order makes the pipeline
   // easier to reason about.
+  // A command surfaced under Quick actions isn't listed again below it.
+  const quick = quickActionCommands.value;
+  const shown = new Set(quick.map((c) => c.id));
   return [
-    ...quickActionCommands.value,
+    ...quick,
     ...recentCommands.value,
     ...fileResults.value,
     ...buildStaticCommands({
@@ -370,7 +412,7 @@ const commands = computed<Command[]>(() => {
       authStore,
       fileStore,
       layoutStore,
-    }),
+    }).filter((c) => !shown.has(c.id)),
   ];
 });
 
@@ -574,7 +616,7 @@ const run = async (cmd: Command) => {
      every keystroke (filter-as-you-type) and a blurred backdrop forces a
      re-rasterize of everything behind on each frame. Slightly darker
      overlay compensates for the loss of the blur effect. */
-  background: rgba(0, 0, 0, 0.42);
+  background: var(--scrim);
   display: flex;
   align-items: flex-start;
   justify-content: center;
@@ -588,12 +630,10 @@ const run = async (cmd: Command) => {
   max-height: min(520px, calc(100vh - 112px));
   display: flex;
   flex-direction: column;
-  background: var(--color-surface, #fff);
-  border: 1px solid var(--color-line, #ececec);
-  border-radius: 12px;
-  box-shadow:
-    0 24px 48px -12px rgba(0, 0, 0, 0.25),
-    0 0 0 1px rgba(0, 0, 0, 0.04);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-2);
   overflow: hidden;
 }
 
@@ -603,11 +643,11 @@ const run = async (cmd: Command) => {
   align-items: center;
   gap: 10px;
   padding: 12px 14px;
-  border-bottom: 1px solid var(--color-line, #ececec);
+  border-bottom: 1px solid var(--color-line);
 }
 
 .cmd-palette__input-icon {
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
   flex-shrink: 0;
 }
 
@@ -618,24 +658,24 @@ const run = async (cmd: Command) => {
   outline: none;
   font-size: 15px;
   font-family: inherit;
-  color: var(--color-ink-1, #18181b);
+  color: var(--color-ink-1);
   padding: 0;
   min-width: 0;
 }
 
 .cmd-palette__input::placeholder {
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
 }
 
 .cmd-palette__kbd {
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 500;
   padding: 2px 6px;
-  border-radius: 6px;
-  background: var(--color-elevated, #f4f4f5);
-  border: 1px solid var(--color-line, #ececec);
-  color: var(--color-ink-2, #52525b);
+  border-radius: var(--radius-sm);
+  background: var(--color-elevated);
+  border: 1px solid var(--color-line);
+  color: var(--color-ink-2);
   flex-shrink: 0;
 }
 
@@ -653,7 +693,7 @@ const run = async (cmd: Command) => {
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
 }
 
 .cmd-palette__row {
@@ -662,32 +702,35 @@ const run = async (cmd: Command) => {
   gap: 10px;
   width: 100%;
   padding: 8px 10px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: transparent;
   border: 0;
   cursor: pointer;
   text-align: left;
   font-family: inherit;
   font-size: 13.5px;
-  color: var(--color-ink-1, #18181b);
+  color: var(--color-ink-1);
   transition: background-color 0.06s ease;
 }
 
 .cmd-palette__row--selected {
-  background: var(--color-elevated, #f4f4f5);
+  background: var(--color-elevated);
 }
 
 .cmd-palette__row-icon {
-  color: var(--color-ink-2, #52525b);
+  color: var(--color-ink-2);
   flex-shrink: 0;
 }
 
 .cmd-palette__row--selected .cmd-palette__row-icon {
-  color: var(--color-accent, #6e72d9);
+  color: var(--color-accent-ink);
 }
 
+/* The name and the path share the row. When both are long the name keeps at
+   least 60% of it; the path takes what is left and is cut off first. */
 .cmd-palette__row-label {
-  flex: 1;
+  flex: 1 0 auto;
+  max-width: 60%;
   min-width: 0;
   white-space: nowrap;
   overflow: hidden;
@@ -695,18 +738,23 @@ const run = async (cmd: Command) => {
 }
 
 .cmd-palette__row-hint {
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
   padding: 2px 6px;
-  border-radius: 5px;
-  background: var(--color-elevated, #f4f4f5);
-  border: 1px solid var(--color-line, #ececec);
-  flex-shrink: 0;
+  border-radius: var(--radius-sm);
+  background: var(--color-elevated);
+  border: 1px solid var(--color-line);
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: auto;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .cmd-palette__row--selected .cmd-palette__row-hint {
-  background: var(--color-surface, #fff);
+  background: var(--color-surface);
 }
 
 /* ── Empty state ────────────────────────────────────────────────────── */
@@ -716,7 +764,7 @@ const run = async (cmd: Command) => {
   align-items: center;
   gap: 10px;
   padding: 40px 16px;
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
   font-size: 13px;
 }
 
@@ -729,12 +777,12 @@ const run = async (cmd: Command) => {
   align-items: center;
   gap: 10px;
   padding: 12px 14px;
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
   font-size: 12.5px;
 }
 .cmd-palette__searching-spinner {
   animation: cmd-palette-spin 0.9s linear infinite;
-  color: var(--color-accent, #6e72d9);
+  color: var(--color-accent-ink);
 }
 @keyframes cmd-palette-spin {
   to {
@@ -753,10 +801,10 @@ const run = async (cmd: Command) => {
   align-items: center;
   gap: 16px;
   padding: 8px 14px;
-  border-top: 1px solid var(--color-line, #ececec);
-  background: var(--color-canvas, #fafaf9);
+  border-top: 1px solid var(--color-line);
+  background: var(--color-canvas);
   font-size: 11.5px;
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
 }
 
 .cmd-palette__footer-item {
@@ -766,14 +814,14 @@ const run = async (cmd: Command) => {
 }
 
 .cmd-palette__footer-item kbd {
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   font-size: 10.5px;
   font-weight: 500;
   padding: 1px 5px;
-  border-radius: 4px;
-  background: var(--color-surface, #fff);
-  border: 1px solid var(--color-line, #ececec);
-  color: var(--color-ink-2, #52525b);
+  border-radius: var(--radius-xs);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  color: var(--color-ink-2);
   line-height: 1.3;
 }
 

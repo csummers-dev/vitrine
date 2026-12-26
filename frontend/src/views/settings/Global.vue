@@ -76,6 +76,72 @@
         </SettingsRow>
       </SettingsSection>
 
+      <!-- ── Library and sharing (Phase 6, 5.4) ─────────────────────────
+           The settings that change what other people can do to the server,
+           each with what can go wrong. -->
+      <SettingsSection
+        title="Library and sharing"
+        description="What people can send to this server, and how hard it is to get in."
+        data-testid="global-library"
+      >
+        <SettingsRow
+          label="Allow upload-only share links"
+          description="Let users turn a folder into a file request that anyone with the link can upload to. Turning it off stops existing ones from accepting files."
+          risk="Anyone with such a link can fill your disk; give the links an expiry."
+        >
+          <Toggle
+            :model-value="!!settings.uploadSharesEnabled"
+            @update:model-value="
+              (v: boolean) => settings && (settings.uploadSharesEnabled = v)
+            "
+          />
+        </SettingsRow>
+        <SettingsRow
+          label="Most files a user uploads at once"
+          description="Caps each user's own setting (1–10)."
+          risk="High values let one person's uploads slow the server for everyone."
+        >
+          <UiSelect
+            :model-value="settings.uploadConcurrencyMax || 10"
+            :options="UPLOAD_CAPS"
+            @update:model-value="
+              (v) => settings && (settings.uploadConcurrencyMax = v)
+            "
+          />
+        </SettingsRow>
+        <SettingsRow
+          label="Require two-factor sign-in for admins"
+          description="Admins who sign in with a password must set up two-factor sign-in before admin pages work. Turn it on after setting it up for your own account."
+          risk="An admin who loses their codes is locked out until someone runs: vitrine users reset-2fa <name>."
+          :error="twoFactorError"
+        >
+          <Toggle
+            :model-value="!!settings.requireAdminTwoFactor"
+            @update:model-value="
+              (v: boolean) => {
+                if (settings) settings.requireAdminTwoFactor = v;
+                twoFactorError = '';
+              }
+            "
+          />
+        </SettingsRow>
+        <!-- Read-only: set with the fileWatching flag. Shown so a watch-limit
+             fallback to polling doesn't go unnoticed (4.0 2.1). -->
+        <SettingsRow
+          v-if="settings.fileWatch"
+          label="File watching"
+          description="Changes made outside vitrine (downloads, other computers, the server's shell) appear without a refresh. Set with the fileWatching option."
+          :risk="
+            settings.fileWatch.limitHit
+              ? 'The server ran out of folder watches, so it checks folders every minute instead. Raise the limit on the host: sysctl fs.inotify.max_user_watches=524288'
+              : undefined
+          "
+          data-testid="file-watch-status"
+        >
+          <span class="file-watch-state">{{ fileWatchLabel }}</span>
+        </SettingsRow>
+      </SettingsSection>
+
       <!-- ── Interface ──────────────────────────────────────────────────
            Branding identity (instance name, theme, branding asset path) is
            intentionally NOT editable — the app ships a fixed "vitrine"
@@ -83,8 +149,20 @@
            per-user theme switcher lives in Profile settings (unaffected). -->
       <SettingsSection
         title="Interface"
-        description="Hide optional UI elements."
+        description="Optional prompts and UI elements, for everyone."
       >
+        <SettingsRow
+          :label="t('settings.askArchiveFormat')"
+          :description="t('settings.askArchiveFormatHelp')"
+        >
+          <Toggle
+            :model-value="!!settings.askArchiveFormat"
+            data-testid="ask-archive-format"
+            @update:model-value="
+              (v: boolean) => settings && (settings.askArchiveFormat = v)
+            "
+          />
+        </SettingsRow>
         <SettingsRow
           :label="t('settings.disableExternalLinks')"
           description="Suppress links pointing off-site (help, GitHub, etc.)."
@@ -238,38 +316,50 @@
     <!-- ── Sticky save bar ─────────────────────────────────────────── -->
     <div v-if="settings" class="global-actions">
       <div class="global-actions__hint">Changes apply to all users.</div>
-      <button
-        type="button"
-        class="global-actions__btn global-actions__btn--primary"
-        @click="save"
-      >
-        {{ t("buttons.update") }}
-      </button>
+      <UiButton variant="primary" @click="save">{{
+        t("buttons.update")
+      }}</UiButton>
     </div>
   </SettingsPage>
 </template>
 
 <script setup lang="ts">
+import UiButton from "@/components/ui/UiButton.vue";
+import UiSelect from "@/components/ui/UiSelect.vue";
 import { computed, inject, onBeforeUnmount, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { settings as api } from "@/api";
+import { StatusError } from "@/api/utils";
 import { useLayoutStore } from "@/stores/layout";
 import { enableExec } from "@/utils/constants";
 
 import SettingsPage from "@/components/settings/SettingsPage.vue";
 import SettingsSection from "@/components/settings/SettingsSection.vue";
 import SettingsRow from "@/components/settings/SettingsRow.vue";
-import Toggle from "@/components/settings/Toggle.vue";
+import Toggle from "@/components/ui/UiToggle.vue";
 import Rules from "@/components/settings/Rules.vue";
 import UserForm from "@/components/settings/UserForm.vue";
 import Icon from "@/components/Icon.vue";
 
+/** What the file watcher is doing, in words. */
+const fileWatchLabel = computed(() => {
+  const w = settings.value?.fileWatch;
+  if (!w || w.mode === "off") return "Off";
+  return w.polling ? "Every minute" : "Instant";
+});
+
+const UPLOAD_CAPS = Array.from({ length: 10 }, (_, i) => ({
+  value: i + 1,
+  label: String(i + 1),
+}));
 const { t } = useI18n();
 const layoutStore = useLayoutStore();
 const $showError = inject<IToastError>("$showError")!;
 const $showSuccess = inject<IToastSuccess>("$showSuccess")!;
 
 const settings = ref<ISettings | null>(null);
+/** The two-factor guard's refusal, shown next to its toggle (5.4). */
+const twoFactorError = ref("");
 const originalSettings = ref<ISettings | null>(null);
 const commandObject = ref<{ [key: string]: string }>({});
 const shellValue = ref<string>("");
@@ -334,10 +424,22 @@ const save = async () => {
     .split(" ")
     .filter((s) => s !== "");
 
+  twoFactorError.value = "";
   try {
     await api.update(newSettings);
+    // Downloads read this live, so the change applies without a reload.
+    window.FileBrowser.AskArchiveFormat = !!newSettings.askArchiveFormat;
     $showSuccess(t("settings.settingsUpdated"));
   } catch (e) {
+    // The server refuses to require two-factor sign-in while your own
+    // account has none: say so beside that toggle, not in a toast.
+    if (e instanceof StatusError && e.status === 409) {
+      const why = /\((.+)\)/.exec(e.message)?.[1];
+      twoFactorError.value = why
+        ? why.charAt(0).toUpperCase() + why.slice(1) + "."
+        : "Set up two-factor sign-in for your own account first.";
+      return;
+    }
     if (e instanceof Error) $showError(e);
   }
 };
@@ -398,36 +500,11 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.settings-input {
-  width: 100%;
-  height: 34px;
-  padding: 0 10px;
-  border: 1px solid var(--color-line, #ececec);
-  border-radius: 6px;
-  background: var(--color-surface, #fff);
-  font: inherit;
-  font-size: 13px;
-  color: var(--color-ink-1, #18181b);
-  outline: none;
-  transition:
-    border-color 0.1s ease,
-    box-shadow 0.1s ease;
+.file-watch-state {
+  font-size: var(--type-body);
+  color: var(--color-ink-2);
+  white-space: nowrap;
 }
-
-.settings-input:focus {
-  border-color: var(--color-accent, #6e72d9);
-  box-shadow: 0 0 0 3px var(--color-accent-ring, rgba(110, 114, 217, 0.3));
-}
-
-.settings-input--num {
-  width: 110px;
-}
-
-.settings-input--mono {
-  font-family: var(--font-mono, monospace);
-  font-size: 12.5px;
-}
-
 /* See note in Profile.vue — let global .fb-select chrome win. */
 .settings-select {
   width: 100%;
@@ -438,7 +515,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 4px;
   font-size: 12px;
-  color: var(--color-accent, #6e72d9);
+  color: var(--color-accent-ink);
   text-decoration: none;
 }
 
@@ -458,27 +535,27 @@ onBeforeUnmount(() => {
 .legacy-slot__hint {
   margin: 0 0 12px;
   font-size: 12px;
-  color: var(--color-ink-2, #52525b);
+  color: var(--color-ink-2);
   line-height: 1.5;
 }
 
 .legacy-slot :deep(code) {
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   font-size: 11.5px;
   padding: 1px 5px;
-  border-radius: 4px;
-  background: var(--color-elevated, #f4f4f5);
-  color: var(--color-ink-1, #18181b);
-  border: 1px solid var(--color-line, #ececec);
+  border-radius: var(--radius-xs);
+  background: var(--color-elevated);
+  color: var(--color-ink-1);
+  border: 1px solid var(--color-line);
 }
 
 .legacy-slot :deep(input[type="text"]),
 .legacy-slot :deep(input[type="number"]) {
   height: 30px;
   padding: 0 8px;
-  border: 1px solid var(--color-line, #ececec);
-  border-radius: 6px;
-  background: var(--color-surface, #fff);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
   font-size: 12.5px;
 }
 
@@ -486,18 +563,18 @@ onBeforeUnmount(() => {
   font-size: 12.5px;
   font-weight: 600;
   margin: 4px 0 8px;
-  color: var(--color-ink-1, #18181b);
+  color: var(--color-ink-1);
 }
 
 .legacy-slot :deep(.small) {
   font-size: 11.5px;
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
 }
 
 /* ── Hook command rows ──────────────────────────────────────────────── */
 .hook {
-  border: 1px solid var(--color-line, #ececec);
-  border-radius: 8px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
   margin-bottom: 6px;
   overflow: hidden;
 }
@@ -508,37 +585,37 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 6px;
-  background: var(--color-canvas, #fafaf9);
+  background: var(--color-canvas);
   border: 0;
   cursor: pointer;
   font: inherit;
   font-size: 12.5px;
   font-weight: 500;
-  color: var(--color-ink-1, #18181b);
+  color: var(--color-ink-1);
   text-align: left;
 }
 
 .hook__header:hover {
-  background: var(--color-elevated, #f4f4f5);
+  background: var(--color-elevated);
 }
 
 .hook__textarea {
   width: 100%;
   padding: 10px 12px;
   border: 0;
-  border-top: 1px solid var(--color-line, #ececec);
-  background: var(--color-surface, #fff);
-  font-family: var(--font-mono, monospace);
+  border-top: 1px solid var(--color-line);
+  background: var(--color-surface);
+  font-family: var(--font-mono);
   font-size: 12px;
-  color: var(--color-ink-1, #18181b);
+  color: var(--color-ink-1);
   outline: none;
   resize: vertical;
   min-height: 80px;
 }
 
 .hook__textarea:focus {
-  background: var(--color-surface, #fff);
-  border-top-color: var(--color-accent, #6e72d9);
+  background: var(--color-surface);
+  border-top-color: var(--color-accent);
 }
 
 /* ── Sticky save bar ───────────────────────────────────────────────── */
@@ -553,40 +630,15 @@ onBeforeUnmount(() => {
   /* Solid canvas bg instead of translucent + backdrop-blur. Same fix as
      the User edit page — the blurred sticky bar caused keystroke lag on
      this page (Global is form-heavy). */
-  background: var(--color-canvas, #fafaf9);
-  border-top: 1px solid var(--color-line, #ececec);
+  background: var(--color-canvas);
+  border-top: 1px solid var(--color-line);
   z-index: 5;
 }
 
 .global-actions__hint {
   flex: 1;
   font-size: 11.5px;
-  color: var(--color-ink-3, #a1a1aa);
-}
-
-.global-actions__btn {
-  height: 32px;
-  padding: 0 14px;
-  border-radius: 6px;
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  border: 1px solid transparent;
-  transition:
-    background-color 0.1s ease,
-    border-color 0.1s ease;
-}
-
-.global-actions__btn--primary {
-  background: var(--accent-gradient);
-  border-color: var(--color-accent, #6e72d9);
-  color: white;
-}
-
-.global-actions__btn--primary:hover {
-  background: var(--accent-gradient-strong);
-  border-color: var(--color-accent-strong, #575cc7);
+  color: var(--color-ink-3);
 }
 
 @media (max-width: 540px) {

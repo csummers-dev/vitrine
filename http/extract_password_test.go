@@ -12,22 +12,22 @@ import (
 	"github.com/spf13/afero"
 	yzip "github.com/yeka/zip"
 
-	fberrors "github.com/csummers-dev/vitrine/v3/errors"
+	fberrors "github.com/csummers-dev/vitrine/v4/errors"
 )
 
 // testExtractOpts returns extractOpts with generous caps + a permissive checker
 // so the password behaviour is what's under test (not the zip-bomb guards).
 func testExtractOpts(fsys afero.Fs) extractOpts {
 	return extractOpts{
-		Fs:                      fsys,
-		Check:                   func(string) bool { return true },
-		Override:                true,
-		DirMode:                 0o755,
-		FileMode:                0o644,
-		MaxEntries:              10000,
-		MaxUncompressedFileSize: 100 << 20,
-		MaxTotalUncompressed:    1 << 30,
-		MaxUncompressedRate:     0, // disable the ratio guard for these tests
+		Fs:          fsys,
+		Check:       func(string) bool { return true },
+		Override:    true,
+		DirMode:     0o755,
+		FileMode:    0o644,
+		MaxEntries:  10000,
+		MaxFileSize: 100 << 20,
+		MaxTotal:    1 << 30,
+		MaxRatio:    0, // disable the ratio guard for these tests
 	}
 }
 

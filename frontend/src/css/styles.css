@@ -2,39 +2,34 @@
 @import "normalize.css/normalize.css" layer(reset);
 @import "vue-toastification/dist/index.css" layer(components);
 @import "./tokens.css";
-@import "./_variables.css";
-@import "./_buttons.css";
 @import "./_inputs.css";
+@import "./_forms.css";
 @import "./_shell.css";
-@import "./_share.css";
 @import "./fonts.css";
 @import "./base.css";
 @import "./header.css";
 @import "./listing.css";
 @import "./listing-icons.css";
 @import "./upload-files.css";
-@import "./dashboard.css";
 @import "./epubReader.css";
-@import "./mdPreview.css";
 @import "./context-menu.css";
-@import "./dark-icon-colors.css";
 @import "./videojs-skin.css";
 
 /* For testing only
  :focus {
   outline: 2px solid crimson !important;
-  border-radius: 3px !important;
+  border-radius: var(--radius-xs) !important;
 } */
 
 .link {
-  color: var(--blue);
+  color: var(--color-accent);
 }
 
 #loading {
-  background: var(--background);
+  background: var(--color-canvas);
 }
 #loading .spinner > div {
-  background: var(--iconPrimary);
+  background: var(--color-accent);
 }
 
 main .spinner {
@@ -49,7 +44,7 @@ main .spinner > div {
   height: 0.8em;
   margin: 0 0.1em;
   font-size: 1em;
-  background: var(--iconPrimary);
+  background: var(--color-accent);
   border-radius: 100%;
   display: inline-block;
   animation: sk-bouncedelay 1.4s infinite ease-in-out both;
@@ -89,7 +84,7 @@ main .spinner .bounce2 {
   transition: 0.2s ease all;
   border: 0;
   margin: 0;
-  color: var(--action);
+  color: var(--color-ink-2);
   border-radius: 50%;
   background: transparent;
   padding: 0;
@@ -112,13 +107,13 @@ main .spinner .bounce2 {
 }
 
 .action:hover {
-  background-color: var(--hover);
+  background-color: var(--color-hover);
 }
 
 .action ul {
   position: absolute;
   top: 0;
-  color: #7d7d7d;
+  color: var(--color-ink-3);
   list-style: none;
   margin: 0;
   padding: 0;
@@ -133,7 +128,7 @@ main .spinner .bounce2 {
 }
 
 .action ul li:hover {
-  background-color: var(--divider);
+  background-color: var(--color-line);
 }
 
 #click-overlay {
@@ -155,8 +150,8 @@ main .spinner .bounce2 {
   position: absolute;
   bottom: 0;
   right: 0;
-  background: var(--blue);
-  color: var(--iconSecondary);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
   border-radius: 50%;
   font-size: 0.75em;
   width: 1.8em;
@@ -164,7 +159,7 @@ main .spinner .bounce2 {
   text-align: center;
   line-height: 1.55em;
   font-weight: bold;
-  border: 2px solid var(--borderPrimary);
+  border: 2px solid var(--color-line);
 }
 
 /* The text editor (Editor.vue) is self-contained with scoped styles —
@@ -182,7 +177,7 @@ html[dir="rtl"] .breadcrumbs .chevron {
 .credits {
   font-size: 0.6em;
   margin: 3em 2.5em;
-  color: #a5a5a5;
+  color: var(--color-ink-3);
 }
 
 .credits > span {
@@ -211,8 +206,8 @@ html[dir="rtl"] .breadcrumbs .chevron {
  * * * * * * * * * * * * * * * */
 
 .tusConditionalSettings input:disabled {
-  background-color: #ddd;
-  color: #999;
+  background-color: var(--color-elevated);
+  color: var(--color-ink-4);
   cursor: not-allowed;
 }
 
@@ -231,7 +226,7 @@ html[dir="rtl"] .breadcrumbs .chevron {
 }
 
 .rules input[type="text"] {
-  border: 1px solid#ddd;
+  border: 1px solid var(--color-line-strong);
   padding: 0.2rem;
 }
 
@@ -276,24 +271,30 @@ html[dir="rtl"] .card.floating .card-content .file-list {
 }
 
 .Vue-Toastification__toast {
-  border-radius: 10px !important;
+  border-radius: var(--radius-md) !important;
   min-height: 0 !important;
-  padding: 10px 12px !important;
-  font-family: var(--font-sans, system-ui) !important;
-  font-size: 13px !important;
+  padding: 10px var(--space-3) !important;
+  font-family: var(--font-sans) !important;
+  font-size: var(--type-ui) !important;
   line-height: 1.4 !important;
-  box-shadow: 0 14px 30px -8px rgba(0, 0, 0, 0.3) !important;
+  box-shadow: var(--shadow-2) !important;
   margin-bottom: 10px !important;
   /* Hairline edge so a toast reads as a distinct surface even when it sits
      over an element of the same color. */
-  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  border: 1px solid var(--media-line) !important;
 }
 
 /* Semantic colors — the feeling matches the color: green = success,
    red = failure, amber = needs-attention, accent = informational, and a
    neutral zinc for bare/generic toasts. */
+/* Soft native (Phase 6, 6.3): confirmations and notes are calm — the neutral
+   inverse surface with a coloured icon; only errors and warnings fill with
+   their status colour. */
 .Vue-Toastification__toast--success {
-  background: var(--status-success-fill) !important;
+  background: var(--color-inverse-surface) !important;
+}
+.Vue-Toastification__toast--success .Vue-Toastification__icon {
+  color: var(--status-success-fill) !important;
 }
 
 .Vue-Toastification__toast--error {
@@ -301,7 +302,7 @@ html[dir="rtl"] .card.floating .card-content .file-list {
 }
 
 .Vue-Toastification__toast--info {
-  background: var(--color-accent, #6e72d9) !important;
+  background: var(--color-inverse-surface) !important;
 }
 
 .Vue-Toastification__toast--warning {
@@ -309,17 +310,13 @@ html[dir="rtl"] .card.floating .card-content .file-list {
 }
 
 .Vue-Toastification__toast--default {
-  /* Neutral toast, tinted like the dusty ink scale (was hueless zinc). */
-  background: #403e4a !important;
+  background: var(--color-inverse-surface) !important;
 }
 
-/* Delete / Undo toast — dusty clay (v2.7 palette) so a destructive-but-
-   reversible action reads distinctly from neutral toasts (it used to share
-   the grey `default` skin). The body is forced to allow its child to shrink
-   so a long file name wraps inside the toast instead of widening it
-   off-screen (UndoToast caps the name at two lines). */
+/* Undo toast: the neutral inverse surface. The body may shrink so a long
+   file name wraps (UndoToast caps it at two lines). */
 .Vue-Toastification__toast.toast--undo {
-  background: #9c5f45 !important;
+  background: var(--color-inverse-surface) !important;
 }
 .Vue-Toastification__toast.toast--undo .Vue-Toastification__toast-body {
   min-width: 0 !important;
@@ -349,7 +346,7 @@ html[dir="rtl"] .card.floating .card-content .file-list {
   padding: 0 0 0 8px !important;
   align-self: center !important;
   flex-shrink: 0;
-  transition: opacity 0.1s ease !important;
+  transition: opacity var(--dur-fast) var(--ease) !important;
 }
 
 .Vue-Toastification__close-button:hover {
@@ -358,7 +355,7 @@ html[dir="rtl"] .card.floating .card-content .file-list {
 
 .Vue-Toastification__progress-bar {
   height: 2px !important;
-  background: rgba(255, 255, 255, 0.4) !important;
+  background: var(--media-ink-2) !important;
 }
 
 /* ── prefers-reduced-motion (Stage 11a) ─────────────────────────────────
@@ -385,7 +382,7 @@ html[dir="rtl"] .card.floating .card-content .file-list {
    flip automatically in dark mode. */
 * {
   scrollbar-width: thin;
-  scrollbar-color: var(--color-line-strong, #d4d4d8) transparent;
+  scrollbar-color: var(--color-line-strong) transparent;
 }
 ::-webkit-scrollbar {
   width: 11px;
@@ -396,13 +393,13 @@ html[dir="rtl"] .card.floating .card-content .file-list {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: var(--color-line-strong, #d4d4d8);
+  background: var(--color-line-strong);
   border: 3px solid transparent;
   background-clip: padding-box;
   border-radius: var(--radius-full);
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--color-ink-3, #a1a1aa);
+  background: var(--color-ink-3);
   background-clip: padding-box;
 }
 
@@ -418,12 +415,12 @@ html[dir="rtl"] .card.floating .card-content .file-list {
   padding: 8px 12px;
   border-radius: var(--radius-sm);
   background: var(--accent-gradient);
-  color: white;
-  font-family: var(--font-sans, system-ui);
+  color: var(--color-on-accent);
+  font-family: var(--font-sans);
   font-size: 13px;
   font-weight: 500;
   text-decoration: none;
-  box-shadow: 0 4px 12px -2px rgba(110, 114, 217, 0.4);
+  box-shadow: var(--shadow-2);
   transition: top var(--dur-base) ease;
 }
 
@@ -443,9 +440,9 @@ html[dir="rtl"] .card.floating .card-content .file-list {
   width: 100%;
   height: 34px;
   padding: 0 32px 0 10px;
-  border: 1px solid var(--color-line, #ececec);
+  border: 1px solid var(--color-line);
   border-radius: var(--radius-sm);
-  background-color: var(--color-surface, #fff);
+  background-color: var(--color-surface);
   /* Custom dropdown chevron — replaces the default OS arrow */
   background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23a1a1aa' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><polyline points='6 9 12 15 18 9'/></svg>");
   background-repeat: no-repeat;
@@ -456,7 +453,7 @@ html[dir="rtl"] .card.floating .card-content .file-list {
   -moz-appearance: none;
   font: inherit;
   font-size: 13px;
-  color: var(--color-ink-1, #18181b);
+  color: var(--color-ink-1);
   outline: none;
   cursor: pointer;
   transition:
@@ -465,13 +462,13 @@ html[dir="rtl"] .card.floating .card-content .file-list {
 }
 
 .fb-select:focus {
-  border-color: var(--color-accent, #6e72d9);
-  box-shadow: 0 0 0 3px var(--color-accent-ring, rgba(110, 114, 217, 0.3));
+  border-color: var(--color-accent);
+  box-shadow: var(--focus-halo);
 }
 
 .fb-select:disabled {
-  background-color: var(--color-canvas, #fafaf9);
-  color: var(--color-ink-3, #a1a1aa);
+  background-color: var(--color-canvas);
+  color: var(--color-ink-3);
   cursor: not-allowed;
 }
 
@@ -485,12 +482,12 @@ html.dark .fb-select {
   width: 100%;
   height: 34px;
   padding: 0 10px;
-  border: 1px solid var(--color-line, #ececec);
+  border: 1px solid var(--color-line);
   border-radius: var(--radius-sm);
-  background: var(--color-surface, #fff);
+  background: var(--color-surface);
   font: inherit;
   font-size: 13px;
-  color: var(--color-ink-1, #18181b);
+  color: var(--color-ink-1);
   outline: none;
   transition:
     border-color 0.1s ease,
@@ -498,12 +495,12 @@ html.dark .fb-select {
 }
 
 .fb-input:focus {
-  border-color: var(--color-accent, #6e72d9);
-  box-shadow: 0 0 0 3px var(--color-accent-ring, rgba(110, 114, 217, 0.3));
+  border-color: var(--color-accent);
+  box-shadow: var(--focus-halo);
 }
 
 .fb-input--mono {
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   font-size: 12.5px;
 }
 
@@ -515,15 +512,13 @@ html.dark .fb-select {
 .confirm-prompt {
   width: 100%;
   max-width: 420px;
-  background: var(--color-surface, #fff);
-  border: 1px solid var(--color-line, #ececec);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
   border-radius: var(--radius-lg);
-  box-shadow:
-    0 24px 48px -12px rgba(0, 0, 0, 0.25),
-    0 0 0 1px rgba(0, 0, 0, 0.04);
+  box-shadow: var(--shadow-2);
   overflow: hidden;
-  font-family: var(--font-sans, system-ui);
-  color: var(--color-ink-1, #18181b);
+  font-family: var(--font-sans);
+  color: var(--color-ink-1);
 }
 
 .confirm-prompt__body {
@@ -535,7 +530,7 @@ html.dark .fb-select {
 .confirm-prompt__icon {
   width: 36px;
   height: 36px;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -551,8 +546,8 @@ html.dark .fb-select {
   color: var(--status-warning);
 }
 .confirm-prompt__icon.is-info {
-  background: var(--color-accent-soft, rgba(110, 114, 217, 0.1));
-  color: var(--color-accent, #6e72d9);
+  background: var(--color-accent-soft);
+  color: var(--color-accent-ink);
 }
 
 /* Dark-mode tinting for status chips (red/amber backgrounds need brighter
@@ -576,14 +571,14 @@ html.dark .confirm-prompt__icon.is-warn {
   font-weight: 600;
   margin: 0;
   letter-spacing: -0.005em;
-  color: var(--color-ink-1, #18181b);
+  color: var(--color-ink-1);
 }
 
 .confirm-prompt__message {
   margin: 4px 0 0;
   font-size: 13px;
   line-height: 1.45;
-  color: var(--color-ink-2, #52525b);
+  color: var(--color-ink-2);
 }
 
 .confirm-prompt__actions {
@@ -591,63 +586,8 @@ html.dark .confirm-prompt__icon.is-warn {
   justify-content: flex-end;
   gap: 8px;
   padding: 12px 14px;
-  border-top: 1px solid var(--color-line, #ececec);
-  background: var(--color-canvas, #fafaf9);
-}
-
-.confirm-prompt__btn {
-  height: 30px;
-  padding: 0 12px;
-  border-radius: var(--radius-sm);
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  border: 1px solid transparent;
-  transition:
-    background-color 0.1s ease,
-    border-color 0.1s ease,
-    color 0.1s ease;
-}
-
-.confirm-prompt__btn:focus-visible {
-  outline: 2px solid var(--color-accent-ring, rgba(110, 114, 217, 0.3));
-  outline-offset: 1px;
-}
-
-.confirm-prompt__btn--ghost {
-  background: var(--color-surface, #fff);
-  border-color: var(--color-line, #ececec);
-  color: var(--color-ink-2, #52525b);
-}
-.confirm-prompt__btn--ghost:hover {
-  background: var(--color-elevated, #f4f4f5);
-  color: var(--color-ink-1, #18181b);
-}
-
-.confirm-prompt__btn--primary {
-  background: var(--accent-gradient);
-  border-color: var(--color-accent, #6e72d9);
-  color: white;
-}
-.confirm-prompt__btn--primary:hover {
-  background: var(--accent-gradient-strong);
-  border-color: var(--color-accent-strong, #575cc7);
-}
-
-.confirm-prompt__btn--danger {
-  background: var(--status-danger-fill);
-  border-color: var(--status-danger-fill);
-  color: white;
-}
-.confirm-prompt__btn--danger:hover {
-  background: var(--status-danger-fill-strong);
-  border-color: var(--status-danger-fill-strong);
-}
-
-.confirm-prompt__btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+  border-top: 1px solid var(--color-line);
+  background: var(--color-canvas);
 }
 
 /* ── Mobile toast positioning (Stage 11f) ───────────────────────────────
@@ -666,227 +606,19 @@ html.dark .confirm-prompt__icon.is-warn {
   }
 }
 
-/* ───────────────────────────────────────────────────────────────────────
-   Ambient accent-mesh app background (per-user — useBackgroundGradient).
-   Mirrors the login screen's six-color radial mesh, applied subtly behind the
-   whole app shell. The layer lives in Layout.vue (.app-mesh) and is driven by
-   data-attributes on <html>:
-     data-bg-intensity = off | whisper | subtle | bold   (layer opacity)
-     data-bg-surfaces  = translucent | solid             (glassy chrome)
-   Defaults (subtle + translucent) match the composable defaults, so the
-   common case paints correctly before init() runs. No blur() filter on the
-   mesh itself — soft radial edges only — to keep paint cheap. */
-
 /* The app shell is PINNED to the viewport (position:fixed; inset:0) instead of
    being an in-flow 100vh box. On mobile a 100vh element is taller than the
    visible viewport (the browser's dynamic toolbar), which let the whole
    document scroll — pushing the sticky header off the top of the screen with
    no way to scroll back to it. Pinning the shell means the document never
    scrolls (only the inner listing/section does), so the header is always at the
-   top. It also still forms a stacking context (isolate) so the z-index:-1 mesh
-   paints above the canvas background but behind every in-flow surface.
+   top. It also forms a stacking context (isolate).
    Note: the login screen is a separate route (not inside .app-shell), so it
    keeps normal flow and can still scroll a tall form on a small screen. */
 .app-shell {
   position: fixed;
   inset: 0;
   isolation: isolate;
-}
-
-.app-mesh {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  opacity: 0.72; /* = "subtle" (default before data-bg-intensity is set) */
-  /* Calm Minimal: a single faint wash in the active accent (two soft blobs),
-     driven by --accent-rgb so it follows the accent picker. Much quieter than
-     the old six-color mesh. */
-  background:
-    radial-gradient(
-      ellipse 72% 62% at 90% 110%,
-      rgb(var(--accent-rgb) / 0.1) 0%,
-      transparent 60%
-    ),
-    radial-gradient(
-      ellipse 60% 54% at 4% -8%,
-      rgb(var(--accent-rgb) / 0.05) 0%,
-      transparent 62%
-    );
-}
-
-html.dark .app-mesh {
-  background:
-    radial-gradient(
-      ellipse 72% 62% at 90% 110%,
-      rgb(var(--accent-rgb) / 0.18) 0%,
-      transparent 62%
-    ),
-    radial-gradient(
-      ellipse 60% 54% at 4% -8%,
-      rgb(var(--accent-rgb) / 0.1) 0%,
-      transparent 64%
-    );
-}
-
-/* Intensity knob (layer opacity); "off" removes the layer entirely. */
-html[data-bg-intensity="off"] .app-mesh {
-  display: none;
-}
-html[data-bg-intensity="whisper"] .app-mesh {
-  opacity: 0.4;
-}
-html[data-bg-intensity="subtle"] .app-mesh {
-  opacity: 0.72;
-}
-html[data-bg-intensity="bold"] .app-mesh {
-  opacity: 1;
-}
-
-/* ── Translucent ("glass") chrome surfaces ──────────────────────────────
-   When the mesh is on AND "Translucent surfaces" is left enabled (the
-   default), the app's opaque chrome goes semi-transparent + frosted so the
-   single accent mesh glows THROUGH it — instead of every panel covering it
-   with a flat block (the reported "surfaces missing the gradient" issue).
-
-   The `:not([data-bg-surfaces="solid"])` gate means the default (attribute
-   absent, i.e. pre-JS) already renders glassy → no first-paint flash — while
-   clearing the toggle (…="solid") or turning the mesh off reverts every
-   surface to solid. These selectors outweigh the bg-canvas / bg-surface
-   utilities, so they win the cascade. Backed by data-attributes that
-   useBackgroundGradient writes on <html>. */
-
-/* Chrome bars (sidebar / files toolbar / preview toolbar) — airier canvas
-   frost so they all read as the SAME rail surface. The info-pane moved OUT
-   of this group in v2.7: it's a content PANEL now (fb-columns card, below),
-   not a rail — frosting it to canvas made it melt into the sidebar and the
-   whole app read as one flat sheet. */
-html:not([data-bg-intensity="off"]):not([data-bg-surfaces="solid"])
-  .sidebar-root,
-html:not([data-bg-intensity="off"]):not([data-bg-surfaces="solid"]) .header-bar,
-html:not([data-bg-intensity="off"]):not([data-bg-surfaces="solid"])
-  .preview-toolbar {
-  background-color: color-mix(in srgb, var(--color-canvas) 64%, transparent);
-  backdrop-filter: blur(7px);
-  -webkit-backdrop-filter: blur(7px);
-}
-
-/* fb-columns content panels (v2.7 panel shell): stay clearly SURFACE even in
-   glass mode — a light thinning lets the mesh glow through without erasing
-   the canvas↔panel contrast. No backdrop blur: this is the main scrolling
-   column (perf), and the mesh is soft enough to read unblurred (same call as
-   the grid tiles). */
-html:not([data-bg-intensity="off"]):not([data-bg-surfaces="solid"])
-  .fb-columns
-  > .fb-primary,
-html:not([data-bg-intensity="off"]):not([data-bg-surfaces="solid"])
-  .fb-columns
-  > .compare-pane,
-html:not([data-bg-intensity="off"]):not([data-bg-surfaces="solid"])
-  .fb-columns
-  > .info-pane,
-html:not([data-bg-intensity="off"]):not([data-bg-surfaces="solid"])
-  .fb-columns
-  > .info-pane-rail {
-  background-color: color-mix(in srgb, var(--color-surface) 90%, transparent);
-}
-
-/* Content panels (settings / slide-overs) — more opaque so text and form
-   fields stay crisp, with a touch more blur. */
-html:not([data-bg-intensity="off"]):not([data-bg-surfaces="solid"])
-  .settings-section,
-html:not([data-bg-intensity="off"]):not([data-bg-surfaces="solid"]) .slideover {
-  background-color: color-mix(in srgb, var(--color-surface) 82%, transparent);
-  backdrop-filter: blur(9px);
-  -webkit-backdrop-filter: blur(9px);
-}
-
-/* Sub-bars riding on an already-frosted panel (slide-over header/footer,
-   settings card footer): go fully TRANSPARENT so the panel's own glass shows
-   straight through and the whole panel reads as one continuous sheet. They sit
-   outside the scroll area, so nothing bleeds under them; their borders still
-   delineate. (Previously these had a canvas fill, which left a visible opaque
-   band — the reported "header/footer missing the gradient".) */
-html:not([data-bg-intensity="off"]):not([data-bg-surfaces="solid"])
-  .slideover__header,
-html:not([data-bg-intensity="off"]):not([data-bg-surfaces="solid"])
-  .slideover__footer,
-html:not([data-bg-intensity="off"]):not([data-bg-surfaces="solid"])
-  .settings-section__footer {
-  background-color: transparent;
-}
-
-/* Preview shell backdrop. */
-html:not([data-bg-intensity="off"]):not([data-bg-surfaces="solid"])
-  .preview-shell {
-  background-color: color-mix(in srgb, var(--color-canvas) 70%, transparent);
-}
-
-/* Grid / gallery tiles — lightly translucent, NO backdrop-filter (there can
-   be many on screen at once; the mesh is soft enough to read unblurred). */
-html:not([data-bg-intensity="off"]):not([data-bg-surfaces="solid"])
-  #listing.mosaic
-  .item {
-  background-color: color-mix(in srgb, var(--color-surface) 88%, transparent);
-}
-
-/* Sidebar storage card sits INSIDE the already-frosted sidebar — just thin
-   its fill (no second blur) so that glass shows through. */
-html:not([data-bg-intensity="off"]):not([data-bg-surfaces="solid"])
-  .sidebar-storage {
-  background-color: color-mix(in srgb, var(--color-surface) 45%, transparent);
-}
-
-/* Review pass — more chrome bars: text-editor toolbar + settings sub-nav rail. */
-html:not([data-bg-intensity="off"]):not([data-bg-surfaces="solid"])
-  .editor-topbar,
-html:not([data-bg-intensity="off"]):not([data-bg-surfaces="solid"])
-  .settings-rail {
-  background-color: color-mix(in srgb, var(--color-canvas) 64%, transparent);
-  backdrop-filter: blur(7px);
-  -webkit-backdrop-filter: blur(7px);
-}
-
-/* Review pass — floating menus, popovers + dialogs (command palette, right-
-   click context menu, header/sort dropdowns, the shortcut cheat-sheet, confirm
-   prompts, the upload dock, and the mobile selection bar). Same frosted-panel
-   treatment as the side panels so nothing that floats over the mesh reads as a
-   flat block. (The mobile nav drawer + the code-editing surface are left solid
-   on purpose: a drawer rides a dark scrim, and code needs maximum contrast.) */
-html:not([data-bg-intensity="off"]):not([data-bg-surfaces="solid"])
-  .cmd-palette,
-html:not([data-bg-intensity="off"]):not([data-bg-surfaces="solid"])
-  .context-menu,
-html:not([data-bg-intensity="off"]):not([data-bg-surfaces="solid"])
-  .dropdown-modal-list,
-html:not([data-bg-intensity="off"]):not([data-bg-surfaces="solid"]) .shortcuts,
-html:not([data-bg-intensity="off"]):not([data-bg-surfaces="solid"])
-  .confirm-prompt,
-html:not([data-bg-intensity="off"]):not([data-bg-surfaces="solid"])
-  .confirm-dialog,
-html:not([data-bg-intensity="off"]):not([data-bg-surfaces="solid"])
-  .upload-dock,
-html:not([data-bg-intensity="off"]):not([data-bg-surfaces="solid"])
-  #file-selection {
-  background-color: color-mix(in srgb, var(--color-surface) 82%, transparent);
-  backdrop-filter: blur(9px);
-  -webkit-backdrop-filter: blur(9px);
-}
-
-/* List-view column header (Name / Modified / Size) is intentionally transparent
-   now (see listing.css) so it blends into the mesh with only its divider rules
-   visible — no frosted backing needed since it sits above the virtual scroller
-   and nothing scrolls behind it. */
-
-/* Detail-panel action buttons (Download / Share / Rename / Delete / More) —
-   shared `.info-action` class in BOTH the listing details pane (InfoPane) and
-   the preview details sidebar (PreviewInfoRail). Thin their solid surface fill
-   so the panel's glass + mesh show through; keep the border for affordance. No
-   per-button backdrop-filter (there are several; the panel behind them already
-   frosts the mesh). Hover/active states keep their own fills. */
-html:not([data-bg-intensity="off"]):not([data-bg-surfaces="solid"])
-  .info-action {
-  background-color: color-mix(in srgb, var(--color-surface) 55%, transparent);
 }
 
 /* ── Colorful UI accents ──────────────────────────────────────────────────
@@ -911,18 +643,37 @@ html:not([data-bg-intensity="off"]):not([data-bg-surfaces="solid"])
   color: var(--color-ink-1);
 }
 
-/* Primary action buttons (New folder, Upload) — lilac gradient, not flat. */
-.btn-accent-gradient {
-  /* Calm Minimal: content uses the theme-correct on-accent color (dark on the
-     light accents amber/cyan, white on violet) — overrides the `text-white`
-     utility on the markup, which was wrong for amber/cyan. */
-  color: var(--color-on-accent);
-  background-image: linear-gradient(
-    135deg,
-    var(--color-accent),
-    var(--color-accent-grad)
-  );
-}
-.btn-accent-gradient:hover {
-  filter: brightness(1.06);
+/* ── Forced colours (Windows high contrast), 7.1 ──────────────────────────
+   The system replaces our colours and drops box-shadows, which is where most
+   focus halos, selection tints and panel edges live. Put them back with
+   system colours: a real outline for focus, Highlight for what is selected,
+   and a border round every floating surface. */
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid CanvasText !important;
+    outline-offset: 2px;
+  }
+  .item[aria-selected="true"],
+  .ui-seg__option.is-selected,
+  .context-menu__item--focused,
+  .cmd-palette__row--selected,
+  [role="option"][aria-selected="true"] {
+    forced-color-adjust: none;
+    background: Highlight !important;
+    color: HighlightText !important;
+  }
+  .ui-toggle {
+    border: 1px solid ButtonText;
+  }
+  .ui-toggle.is-on {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+  .ui-dialog,
+  .slideover,
+  .context-menu,
+  .cmd-palette,
+  .Vue-Toastification__toast {
+    border: 1px solid CanvasText !important;
+  }
 }

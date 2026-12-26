@@ -1,5 +1,5 @@
 <template>
-  <div class="folder-picker">
+  <div ref="rootEl" class="folder-picker">
     <!-- Path + sort. Breadcrumb takes the row; a compact Sort control on the
          right lets the user order the destination list (v2.8) — it used to be
          locked to whatever order the server returned. -->
@@ -11,7 +11,11 @@
           :class="{ 'is-current': segments.length === 0 }"
           @click="navigate('/files/')"
         >
-          <Icon name="house" :size="13" class="text-[var(--color-accent)]" />
+          <Icon
+            name="house"
+            :size="13"
+            class="text-[var(--color-accent-ink)]"
+          />
           <span>Home</span>
         </button>
         <template v-for="(seg, i) in segments" :key="i">
@@ -54,7 +58,7 @@
          above the list so it's visible even when the folder has no subfolders. -->
     <div v-if="creating" class="folder-picker__create">
       <span
-        class="folder-picker__icon bg-[var(--color-accent-soft)] text-[var(--color-accent)]"
+        class="folder-picker__icon bg-[var(--color-accent-soft)] text-[var(--color-accent-ink)]"
       >
         <Icon
           name="folder"
@@ -103,7 +107,7 @@
           @click="navigate(folder.url)"
         >
           <span
-            class="folder-picker__icon bg-[var(--color-accent-soft)] text-[var(--color-accent)]"
+            class="folder-picker__icon bg-[var(--color-accent-soft)] text-[var(--color-accent-ink)]"
           >
             <Icon
               name="folder"
@@ -258,7 +262,12 @@ const segments = computed<{ name: string; url: string }[]>(() => {
   });
 });
 
+const rootEl = ref<HTMLElement | null>(null);
+
 const navigate = async (path: string) => {
+  // Opening a folder from the keyboard replaces the row that had focus;
+  // keep focus in the picker, on the folder now shown (7.1).
+  const hadFocus = rootEl.value?.contains(document.activeElement) === true;
   if (abortCtrl) abortCtrl.abort();
   abortCtrl = new AbortController();
   loading.value = true;
@@ -266,9 +275,9 @@ const navigate = async (path: string) => {
     const req = await api.fetch(path, abortCtrl.signal);
     currentPath.value = req.url;
     folders.value = (req.items ?? [])
-      .filter((i: any) => i.isDir)
-      .filter((i: any) => !props.exclude?.includes(i.url))
-      .map((i: any) => ({
+      .filter((i) => i.isDir)
+      .filter((i) => !props.exclude?.includes(i.url))
+      .map((i) => ({
         name: i.name,
         url: i.url,
         modified: i.modified ?? "",
@@ -279,6 +288,13 @@ const navigate = async (path: string) => {
     folders.value = [];
   } finally {
     loading.value = false;
+  }
+  if (hadFocus) {
+    await nextTick();
+    if (!rootEl.value?.contains(document.activeElement))
+      rootEl.value
+        ?.querySelector<HTMLElement>(".folder-picker__crumb.is-current")
+        ?.focus();
   }
 };
 
@@ -382,11 +398,11 @@ defineExpose({
   flex-wrap: wrap;
   gap: 2px;
   font-size: 12px;
-  color: var(--color-ink-2, #52525b);
+  color: var(--color-ink-2);
   padding: 6px 8px;
-  background: var(--color-canvas, #fafaf9);
-  border: 1px solid var(--color-line, #ececec);
-  border-radius: 8px;
+  background: var(--color-canvas);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
 }
 
 .folder-picker__sort {
@@ -395,18 +411,18 @@ defineExpose({
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--color-line, #ececec);
-  border-radius: 8px;
-  background: var(--color-surface, #fff);
-  color: var(--color-ink-2, #52525b);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-ink-2);
   cursor: pointer;
   transition:
     background-color var(--dur-base) ease,
     color var(--dur-base) ease;
 }
 .folder-picker__sort:hover {
-  background: var(--color-elevated, #f4f4f5);
-  color: var(--color-ink-1, #18181b);
+  background: var(--color-elevated);
+  color: var(--color-ink-1);
 }
 .folder-picker__sort:focus-visible {
   outline: 2px solid var(--color-accent-ring);
@@ -418,28 +434,28 @@ defineExpose({
   align-items: center;
   gap: 4px;
   padding: 2px 6px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   background: transparent;
   border: 0;
   font: inherit;
-  color: var(--color-ink-2, #52525b);
+  color: var(--color-ink-2);
   cursor: pointer;
   white-space: nowrap;
 }
 
 .folder-picker__crumb:hover {
-  background: var(--color-hover, rgba(24, 24, 27, 0.045));
-  color: var(--color-ink-1, #18181b);
+  background: var(--color-hover);
+  color: var(--color-ink-1);
 }
 
 .folder-picker__crumb.is-current {
-  color: var(--color-ink-1, #18181b);
+  color: var(--color-ink-1);
   font-weight: 600;
   cursor: default;
 }
 
 .folder-picker__crumb-sep {
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
   flex-shrink: 0;
 }
 
@@ -458,7 +474,7 @@ defineExpose({
   gap: 10px;
   width: 100%;
   padding: 6px 8px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: transparent;
   border: 0;
   font: inherit;
@@ -468,7 +484,7 @@ defineExpose({
 }
 
 .folder-picker__row:hover {
-  background: var(--color-elevated, #f4f4f5);
+  background: var(--color-elevated);
 }
 
 /* Inline "new folder" input row — accent ring so it reads as an active field. */
@@ -477,9 +493,9 @@ defineExpose({
   align-items: center;
   gap: 10px;
   padding: 6px 8px;
-  border-radius: 8px;
-  border: 1px solid var(--color-accent, #6e72d9);
-  background: var(--color-surface, #fff);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-accent);
+  background: var(--color-surface);
 }
 
 .folder-picker__create-input {
@@ -491,34 +507,31 @@ defineExpose({
   font: inherit;
   font-size: 13px;
   font-weight: 500;
-  color: var(--color-ink-1, #18181b);
+  color: var(--color-ink-1);
   padding: 0;
 }
 
 .folder-picker__create-input::placeholder {
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
   font-weight: 400;
 }
 
 .folder-picker__create-kbd {
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   font-size: 10px;
   padding: 1px 5px;
-  border-radius: 4px;
-  background: var(--color-elevated, #f4f4f5);
-  border: 1px solid var(--color-line, #ececec);
-  color: var(--color-ink-3, #a1a1aa);
+  border-radius: var(--radius-xs);
+  background: var(--color-elevated);
+  border: 1px solid var(--color-line);
+  color: var(--color-ink-3);
   flex-shrink: 0;
 }
 
 .folder-picker__icon {
   width: 26px;
   height: 26px;
-  border-radius: 6px;
-  /* Color comes from the bg-amber-50 / text-amber-500 utilities on the
-     element (RC-22) so the global dark-icon-colors.css remap applies and
-     this matches the listing's folder icons in both themes — the
-     hardcoded amber hex here stayed bright in dark mode. */
+  border-radius: var(--radius-sm);
+  /* Colour comes from the accent utilities on the element. */
   display: flex;
   align-items: center;
   justify-content: center;
@@ -530,14 +543,14 @@ defineExpose({
   min-width: 0;
   font-size: 13px;
   font-weight: 500;
-  color: var(--color-ink-1, #18181b);
+  color: var(--color-ink-1);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .folder-picker__chevron {
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
   flex-shrink: 0;
 }
 
@@ -548,20 +561,20 @@ defineExpose({
   align-items: center;
   gap: 6px;
   padding: 28px 16px;
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
   font-size: 12.5px;
   text-align: center;
 }
 
 .folder-picker__state--empty {
-  border: 1px dashed var(--color-line, #ececec);
-  border-radius: 10px;
-  background: var(--color-canvas, #fafaf9);
+  border: 1px dashed var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-canvas);
 }
 
 .folder-picker__state-hint {
   font-size: 11.5px;
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
   max-width: 240px;
 }
 

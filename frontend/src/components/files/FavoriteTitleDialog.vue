@@ -29,26 +29,15 @@
         </div>
       </div>
       <div class="confirm-prompt__actions">
-        <button
-          type="button"
-          class="confirm-prompt__btn confirm-prompt__btn--ghost"
-          @click="dialog.close"
-        >
-          Cancel
-        </button>
-        <button
-          type="button"
-          class="confirm-prompt__btn confirm-prompt__btn--primary"
-          @click="save"
-        >
-          Save
-        </button>
+        <UiButton size="sm" @click="dialog.close"> Cancel </UiButton>
+        <UiButton variant="primary" size="sm" @click="save"> Save </UiButton>
       </div>
     </div>
   </BaseModal>
 </template>
 
 <script setup lang="ts">
+import UiButton from "@/components/ui/UiButton.vue";
 /**
  * FavoriteTitleDialog — edits the custom sidebar display name for a pinned
  * folder. Opened from the row right-click menu and the section ⋯ menu via the
@@ -100,7 +89,7 @@ const save = () => {
 
 <style scoped>
 .fav-title__folder {
-  color: var(--color-ink-1, #18181b);
+  color: var(--color-ink-1);
   font-weight: 600;
   word-break: break-word;
 }
@@ -110,10 +99,10 @@ const save = () => {
   width: 100%;
   height: 34px;
   padding: 0 10px;
-  border-radius: 7px;
-  border: 1px solid var(--color-line, #ececec);
-  background: var(--color-canvas, #fafaf9);
-  color: var(--color-ink-1, #18181b);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-line);
+  background: var(--color-canvas);
+  color: var(--color-ink-1);
   font-family: inherit;
   font-size: 13.5px;
   transition:
@@ -122,18 +111,18 @@ const save = () => {
 }
 
 .fav-title__input::placeholder {
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
 }
 
 .fav-title__input:focus {
   outline: none;
-  border-color: var(--color-accent, #6e72d9);
-  box-shadow: 0 0 0 3px var(--color-accent-ring, rgba(110, 114, 217, 0.25));
+  border-color: var(--color-accent);
+  box-shadow: var(--focus-halo);
 }
 
 .fav-title__hint {
   margin: 6px 0 0;
   font-size: 11.5px;
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
 }
 </style>

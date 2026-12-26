@@ -8,8 +8,8 @@ import (
 	"net/url"
 	"strings"
 
-	libErrors "github.com/csummers-dev/vitrine/v3/errors"
-	imgErrors "github.com/csummers-dev/vitrine/v3/img"
+	libErrors "github.com/csummers-dev/vitrine/v4/errors"
+	imgErrors "github.com/csummers-dev/vitrine/v4/img"
 )
 
 func renderJSON(w http.ResponseWriter, _ *http.Request, data interface{}) (int, error) {
@@ -52,6 +52,15 @@ func errToStatus(err error) int {
 	// fetchURL treats as session-expiry and force-logs-out on).
 	case errors.Is(err, libErrors.ErrArchivePasswordRequired),
 		errors.Is(err, libErrors.ErrArchivePasswordIncorrect):
+		return http.StatusUnprocessableEntity
+	case errors.As(err, new(*libErrors.InsufficientSpaceError)):
+		return http.StatusInsufficientStorage
+	case errors.As(err, new(*libErrors.UnsafeArchiveError)),
+		errors.Is(err, libErrors.ErrInvalidZipFilePath),
+		errors.Is(err, libErrors.ErrInvalidZipEntry),
+		errors.Is(err, libErrors.ErrCompressionRateIsTooLarge),
+		errors.Is(err, libErrors.ErrUncompressSizeIsTooLarge),
+		errors.Is(err, libErrors.ErrZipFileIsTooLarge):
 		return http.StatusUnprocessableEntity
 	case errors.Is(err, libErrors.ErrRootUserDeletion):
 		return http.StatusForbidden

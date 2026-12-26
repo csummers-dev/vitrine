@@ -36,6 +36,25 @@
           >
             <Icon name="menu" :size="18" />
           </button>
+          <div class="fb-hero__nav" role="group" aria-label="History">
+            <UiIconButton
+              icon="chevron-left"
+              label="Back"
+              tooltip="Back (Alt+←)"
+              size="sm"
+              :disabled="!navHistory.canBack.value"
+              @click="navHistory.back"
+            />
+            <UiIconButton
+              icon="chevron-right"
+              label="Forward"
+              tooltip="Forward (Alt+→)"
+              v-if="width >= 768"
+              size="sm"
+              :disabled="!navHistory.canForward.value"
+              @click="navHistory.forward"
+            />
+          </div>
 
           <!-- Hero lead (Calm Minimal #1 + #3): the breadcrumb is now the
                primary location nav — its last crumb is the current folder — with
@@ -62,8 +81,48 @@
               @keydown.esc.prevent="cancelFolderRename"
               @blur="onFolderRenameBlur"
             />
+            <!-- Saved search (4.6): name and count over the query and the
+                 folder it searches, with edit and close. -->
+            <div
+              v-else-if="savedSearch"
+              class="saved-search-head"
+              data-testid="saved-search-head"
+            >
+              <div class="saved-search-head__line">
+                <Icon
+                  name="folder-search"
+                  :size="18"
+                  class="saved-search-head__icon"
+                />
+                <h1 class="saved-search-head__name">{{ savedSearch.name }}</h1>
+                <span class="fb-hero__count">{{ savedSearchCountLabel }}</span>
+                <UiIconButton
+                  icon="pencil"
+                  size="sm"
+                  label="Edit saved search"
+                  @click="editSavedSearch"
+                />
+                <UiIconButton
+                  icon="x"
+                  size="sm"
+                  label="Close saved search"
+                  :tooltip="`Close and open ${savedSearchFolderLabel}`"
+                  @click="closeSavedSearch"
+                />
+              </div>
+              <div class="saved-search-head__line saved-search-head__sub">
+                <code
+                  class="saved-search-head__query"
+                  :title="`Searching ${savedSearchFolderLabel} for: ${savedSearch.query}`"
+                  >{{ savedSearch.query }}</code
+                >
+                <span class="saved-search-head__in"
+                  >in {{ savedSearchFolderLabel }}</span
+                >
+              </div>
+            </div>
             <div v-else class="fb-hero__crumbs">
-              <breadcrumbs base="/files" />
+              <breadcrumbs base="/files" title />
               <button
                 v-if="fileStore.req?.isDir && currentFolderPath"
                 type="button"
@@ -105,50 +164,36 @@
             <!-- Control cluster — single adaptive row. Share + Download collapse
                  into the ⋯ More menu to save space (V2-J). -->
             <div class="fb-hero__cluster">
-              <!-- One consolidated View control (v2.7.2 header declutter):
-                   the 3-button layout switcher + the split toggle collapse
-                   into a single popover. The trigger wears the ACTIVE mode's
-                   icon so the current layout stays glanceable; the menu holds
-                   List / Grid / Gallery plus Split view. -->
-              <button
-                class="h-7 w-7 rounded-md border border-line bg-surface hover:bg-elevated inline-flex items-center justify-center transition"
-                @click.stop="openViewMenu"
-                :title="`View: ${viewModeLabel}`"
-                :aria-label="`View options — current: ${viewModeLabel}`"
-                aria-haspopup="menu"
-              >
-                <Icon
-                  :name="viewModeIcon"
-                  :size="14"
-                  class="text-[var(--color-ink-2)]"
-                />
-              </button>
+              <!-- View: List / Icons / Gallery (Decision 2–3); each folder
+                   remembers its own. Split view lives in the More menu. -->
+              <UiSegmented
+                class="fb-hero__views"
+                :model-value="viewMode"
+                :options="viewOptions"
+                aria-label="View"
+                icon-only
+                size="sm"
+                @update:model-value="(m) => void setView(m)"
+              />
               <!-- One consolidated Sort control: opens a popover with the sort
                    field, direction (Ascending/Descending), and the secondary
                    "Then by" criterion — replacing the former two-button field +
                    direction pair. Icon-only at all widths; the active field +
                    direction stay legible via the title tooltip. -->
-              <button
-                class="h-7 w-7 rounded-md border border-line bg-surface hover:bg-elevated inline-flex items-center justify-center transition"
+              <UiIconButton
+                icon="arrow-up-down"
+                size="sm"
+                :label="`Sort: ${sortLabel}, ${sortDirLabel}`"
+                :tooltip="`Sort: ${sortLabel} · ${sortDirLabel}`"
                 @click.stop="openSortMenu"
-                :title="`Sort: ${sortLabel} · ${sortDirLabel}`"
-                :aria-label="`Sort: ${sortLabel}, ${sortDirLabel}`"
-              >
-                <Icon
-                  name="arrow-up-down"
-                  :size="14"
-                  class="text-[var(--color-ink-2)]"
-                />
-              </button>
-              <button
+              />
+              <UiIconButton
                 v-if="headerButtons.upload && isTouchDevice"
-                class="h-7 w-7 rounded-md border border-line bg-surface hover:bg-elevated text-ink-2 inline-flex items-center justify-center transition"
+                icon="image-plus"
+                size="sm"
+                label="Add photos or videos"
                 @click="photoInput?.click()"
-                title="Add photos or videos"
-                aria-label="Add photos or videos"
-              >
-                <Icon name="image-plus" :size="14" />
-              </button>
+              />
               <input
                 ref="photoInput"
                 style="display: none"
@@ -157,25 +202,31 @@
                 multiple
                 @change="uploadInput($event)"
               />
-              <!-- Icon-only at all widths (label dropped to save header room;
-                   the gradient fill keeps it reading as the primary action). -->
-              <button
-                v-if="headerButtons.upload"
-                class="h-7 w-7 rounded-md btn-accent-gradient text-white flex items-center justify-center shadow-sm transition"
+              <!-- Upload: the primary action. On phones it moves into More. -->
+              <UiButton
+                v-if="headerButtons.upload && width >= 768"
+                class="fb-hero__upload"
+                variant="primary"
+                size="sm"
+                icon="upload"
                 @click="uploadFunc"
-                :title="t('buttons.upload')"
-                :aria-label="t('buttons.upload')"
+                >{{ t("buttons.upload") }}</UiButton
               >
-                <Icon name="upload" :size="14" />
-              </button>
-              <button
-                class="w-7 h-7 rounded-md border border-line bg-surface hover:bg-elevated text-ink-2 flex items-center justify-center transition"
-                title="More"
-                aria-label="More"
+              <UiIconButton
+                icon="ellipsis"
+                size="sm"
+                label="More"
                 @click.stop="showSectionMore"
-              >
-                <Icon name="ellipsis" :size="14" />
-              </button>
+              />
+              <!-- Details panel (4.5): shown/hidden here or with ⌘I. -->
+              <UiIconButton
+                icon="panel-right"
+                size="sm"
+                label="Details"
+                :tooltip="`Details (${modKeyLabel}I)`"
+                :pressed="detailsPanel.isOpen.value"
+                @click.stop="detailsPanel.toggle()"
+              />
             </div>
             <!-- Search sits directly beneath the toolbar cluster (single-pane —
                  the whole hero is gated !splitActive). On its own line it expands
@@ -392,7 +443,7 @@
               class="action"
               title="Details"
               aria-label="Details"
-              @click="layoutStore.mobileDetailsOpen = true"
+              @click="detailsPanel.show()"
             >
               <Icon name="info" :size="18" />
             </button>
@@ -443,7 +494,13 @@
          the real ListingItem layout so the page doesn't reflow on load. -->
           <ListingSkeleton
             v-if="layoutStore.loading"
-            :mode="viewMode === 'list' ? 'list' : 'mosaic'"
+            :mode="
+              viewMode === 'list'
+                ? 'list'
+                : viewMode === 'mosaic'
+                  ? 'mosaic'
+                  : 'gallery'
+            "
             :count="viewMode === 'list' ? 10 : 12"
           />
           <template v-else>
@@ -455,29 +512,55 @@
                "New Folder" silently no-ops. The listing's header +
                inline input form a clean "creating in empty folder"
                surface; EmptyState comes back when the prompt closes. -->
+            <!-- S4-1: items-based context menu. Rendered outside #listing
+               (it teleports to <body>) so an EMPTY folder gets the
+               background menu too (New folder, Paste…). The same `<context-menu>`
+               instance serves both right-click on a row (rowMenuItems)
+               and right-click on empty listing space (background-
+               MenuItems) — `onListingContextMenu` decides which to
+               hand it based on event.target. ContextMenu handles
+               keyboard nav, type-ahead, smart positioning. -->
+            <context-menu
+              :show="isContextMenuVisible"
+              :pos="contextMenuPos"
+              :items="contextMenuItems"
+              @hide="hideContextMenu"
+            />
             <div
               v-if="
                 (fileStore.req?.numDirs ?? 0) +
                   (fileStore.req?.numFiles ?? 0) ==
                   0 && !inlineNewKind
               "
+              class="flex-1"
+              @contextmenu="onListingContextMenu"
             >
               <EmptyState
+                v-if="savedSearch"
+                icon="search-x"
+                title="No matches yet"
+                :hint="`Nothing in ${savedSearchFolderLabel} matches “${savedSearch.query}”. This updates as files are added or changed.`"
+              >
+                <UiButton size="sm" icon="pencil" @click="editSavedSearch"
+                  >Edit search</UiButton
+                >
+              </EmptyState>
+              <EmptyState
+                v-else
                 icon="folder-open"
                 :title="
                   folderTitle ? `${folderTitle} is empty` : t('files.lonely')
                 "
                 hint="Drop files here or use the Upload button to add content."
               >
-                <button
+                <UiButton
                   v-if="headerButtons.upload"
-                  type="button"
-                  class="empty-cta"
+                  variant="primary"
+                  size="sm"
+                  icon="upload"
                   @click="uploadFunc"
+                  >{{ t("buttons.upload") }}</UiButton
                 >
-                  <Icon name="upload" :size="13" />
-                  <span>{{ t("buttons.upload") }}</span>
-                </button>
               </EmptyState>
               <input
                 style="display: none"
@@ -514,76 +597,126 @@
               @mousedown.capture="recordListingPressOrigin"
               @mousedown="dragSelect.onMouseDown"
             >
-              <div>
-                <div class="item header">
-                  <div class="item__select">
-                    <div
-                      :class="[
-                        'item__checkbox',
-                        allSelected && 'item__checkbox--checked',
-                      ]"
-                      role="checkbox"
-                      :aria-checked="allSelected"
-                      tabindex="0"
-                      @click.stop="toggleSelectAll"
-                      :title="allSelected ? 'Deselect all' : 'Select all'"
-                    >
-                      <Icon
-                        v-if="allSelected"
-                        name="check"
-                        :size="11"
-                        :stroke-width="3.5"
-                        style="color: white"
-                      />
+              <AlbumHeader
+                v-if="showAlbumHeader"
+                :folder="fileStore.req!"
+                :tracks="folderAudio"
+                @play="player.playTracks(folderAudio, 0, { shuffle: false })"
+                @shuffle="player.playTracks(folderAudio, 0, { shuffle: true })"
+                @queue="player.enqueue(folderAudio)"
+              />
+              <!-- One grid for the header row and every item row (aria:
+                   rows with cells, multi-select). display: contents keeps the
+                   layout exactly as before. -->
+              <div
+                class="listing-grid-role"
+                role="grid"
+                aria-multiselectable="true"
+                :aria-label="t('files.files')"
+                :aria-rowcount="(fileStore.req?.items.length ?? 0) + 1"
+              >
+                <div>
+                  <div class="item header" role="row">
+                    <div class="item__select" role="columnheader">
+                      <div
+                        :class="[
+                          'item__checkbox',
+                          allSelected && 'item__checkbox--checked',
+                        ]"
+                        role="checkbox"
+                        :aria-label="
+                          allSelected ? 'Deselect all' : 'Select all'
+                        "
+                        :aria-checked="allSelected"
+                        tabindex="0"
+                        @click.stop="toggleSelectAll"
+                        :title="allSelected ? 'Deselect all' : 'Select all'"
+                      >
+                        <Icon
+                          v-if="allSelected"
+                          name="check"
+                          :size="11"
+                          :stroke-width="3.5"
+                          style="color: white"
+                        />
+                      </div>
                     </div>
+                    <p
+                      :class="{ active: nameSorted }"
+                      class="name"
+                      role="columnheader"
+                      :aria-sort="
+                        nameSorted
+                          ? fileStore.req?.sorting.asc
+                            ? 'ascending'
+                            : 'descending'
+                          : 'none'
+                      "
+                      tabindex="0"
+                      @click="sort('name')"
+                      @keydown.enter.prevent="sort('name')"
+                      @keydown.space.prevent="sort('name')"
+                      :title="t('files.sortByName')"
+                      :aria-label="t('files.sortByName')"
+                    >
+                      <span>{{ t("files.name") }}</span>
+                      <Icon :name="nameIcon" />
+                    </p>
+                    <p
+                      :class="{ active: modifiedSorted }"
+                      class="modified"
+                      role="columnheader"
+                      :aria-sort="
+                        modifiedSorted
+                          ? fileStore.req?.sorting.asc
+                            ? 'ascending'
+                            : 'descending'
+                          : 'none'
+                      "
+                      tabindex="0"
+                      @click="sort('modified')"
+                      @keydown.enter.prevent="sort('modified')"
+                      @keydown.space.prevent="sort('modified')"
+                      :title="t('files.sortByLastModified')"
+                      :aria-label="t('files.sortByLastModified')"
+                    >
+                      <span>Modified</span>
+                      <Icon :name="modifiedIcon" />
+                    </p>
+                    <p
+                      :class="{ active: sizeSorted }"
+                      class="size"
+                      role="columnheader"
+                      :aria-sort="
+                        sizeSorted
+                          ? fileStore.req?.sorting.asc
+                            ? 'ascending'
+                            : 'descending'
+                          : 'none'
+                      "
+                      tabindex="0"
+                      @click="sort('size')"
+                      @keydown.enter.prevent="sort('size')"
+                      @keydown.space.prevent="sort('size')"
+                      :title="t('files.sortBySize')"
+                      :aria-label="t('files.sortBySize')"
+                    >
+                      <span>{{ t("files.size") }}</span>
+                      <Icon :name="sizeIcon" />
+                    </p>
+                    <div class="header__actions" role="presentation"></div>
                   </div>
-                  <p
-                    :class="{ active: nameSorted }"
-                    class="name"
-                    role="button"
-                    tabindex="0"
-                    @click="sort('name')"
-                    :title="t('files.sortByName')"
-                    :aria-label="t('files.sortByName')"
-                  >
-                    <span>{{ t("files.name") }}</span>
-                    <Icon :name="nameIcon" />
-                  </p>
-                  <p
-                    :class="{ active: modifiedSorted }"
-                    class="modified"
-                    role="button"
-                    tabindex="0"
-                    @click="sort('modified')"
-                    :title="t('files.sortByLastModified')"
-                    :aria-label="t('files.sortByLastModified')"
-                  >
-                    <span>Modified</span>
-                    <Icon :name="modifiedIcon" />
-                  </p>
-                  <p
-                    :class="{ active: sizeSorted }"
-                    class="size"
-                    role="button"
-                    tabindex="0"
-                    @click="sort('size')"
-                    :title="t('files.sortBySize')"
-                    :aria-label="t('files.sortBySize')"
-                  >
-                    <span>{{ t("files.size") }}</span>
-                    <Icon :name="sizeIcon" />
-                  </p>
-                  <div class="header__actions"></div>
                 </div>
-              </div>
 
-              <!-- Inline new folder / new file row (Stage 8). Replaces the legacy
+                <!-- Inline new folder / new file row (Stage 8). Replaces the legacy
              modal: appears at the top of the listing with a focused input. -->
-              <div v-if="inlineNewKind" @click.stop>
-                <InlineNewItem :kind="inlineNewKind" />
-              </div>
+                <div v-if="inlineNewKind" role="row" @click.stop>
+                  <div role="gridcell" class="listing-grid-role">
+                    <InlineNewItem :kind="inlineNewKind" />
+                  </div>
+                </div>
 
-              <!-- v1.3 S6-1: the LIST view is virtualized with
+                <!-- v1.3 S6-1: the LIST view is virtualized with
                  RecycleScroller (fixed 44px rows) so a 10k-file folder
                  only ever mounts the visible window + a small buffer.
                  dirs → divider → files are flattened into `listRows`;
@@ -592,150 +725,141 @@
                  incremental `showLimit` windowing in the v-else branch —
                  their tiles wrap to variable heights, so list-first per
                  the locked Stage 6 plan. -->
-              <!-- `:key` on typeFilter: shrinking `items` IN PLACE leaves the
+                <!-- `:key` on typeFilter: shrinking `items` IN PLACE leaves the
                  RecycleScroller's pooled row views visible at their old
                  offsets (the wrapper resizes but stale views linger — v2.7
                  chips bug, verified live). Nothing else shrinks the list
                  without swapping `req`, so re-creating the scroller per
                  filter state is the surgical fix; scroll resets, which a
                  filter change wants anyway. -->
-              <RecycleScroller
-                v-if="isListVirtual"
-                ref="listScroller"
-                :key="'vlist-' + typeFilter"
-                class="listing-virtual"
-                :items="listRows"
-                :item-size="null"
-                :min-item-size="40"
-                key-field="id"
-                :buffer="320"
-                data-clear-on-click="true"
-                v-slot="{ item: row }"
-              >
-                <div
-                  v-if="row.divider"
-                  class="folder-file-divider"
+                <RecycleScroller
+                  v-if="isListVirtual"
+                  ref="listScroller"
+                  v-quiet-resize
+                  :key="'vlist-' + typeFilter"
+                  class="listing-virtual"
+                  :items="listRows"
+                  :item-size="null"
+                  :min-item-size="44"
+                  key-field="id"
+                  :buffer="320"
                   data-clear-on-click="true"
-                ></div>
-                <item
-                  v-else-if="row.item"
-                  v-bind:index="row.item.index"
-                  v-bind:name="row.item.name"
-                  v-bind:isDir="row.item.isDir"
-                  v-bind:url="row.item.url"
-                  v-bind:modified="row.item.modified"
-                  v-bind:type="row.item.type"
-                  v-bind:size="row.item.size"
-                  v-bind:path="row.item.path"
-                  @dropAlongside="onItemDropAlongside"
-                  @rowPointerDown="onItemPointerDown"
+                  v-slot="{ item: row }"
                 >
-                </item>
-              </RecycleScroller>
+                  <div
+                    v-if="row.divider"
+                    class="folder-file-divider"
+                    data-clear-on-click="true"
+                  ></div>
+                  <item
+                    v-else-if="row.item"
+                    v-bind:index="row.item.index"
+                    v-bind:name="row.item.name"
+                    v-bind:isDir="row.item.isDir"
+                    v-bind:url="row.item.url"
+                    v-bind:modified="row.item.modified"
+                    v-bind:type="row.item.type"
+                    v-bind:size="row.item.size"
+                    v-bind:path="row.item.path"
+                    @dropAlongside="onItemDropAlongside"
+                    @rowPointerDown="onItemPointerDown"
+                  >
+                  </item>
+                </RecycleScroller>
 
-              <template v-else>
-                <!-- CH-1: the folders + files grids are windowed — only the
+                <template v-else>
+                  <!-- CH-1: the folders + files grids are windowed — only the
                    tiles near the viewport mount. The top/bottom spacer
                    blocks stand in for the rows scrolled out of view so the
                    scroll height + position stay exact. Spacers are block
                    siblings of the grid (not grid cells), so there's no gap
                    math to get wrong, and each section's total height stays
                    constant as you scroll. -->
-                <div
-                  v-if="(fileStore.req?.numDirs ?? 0) > 0"
-                  ref="dirsSectionRef"
-                  class="listing-section-pad"
-                  data-clear-on-click="true"
-                >
                   <div
-                    class="grid-pad"
-                    data-clear-on-click="true"
-                    :style="{ height: dirsWin.topPad + 'px' }"
-                  ></div>
-                  <div
-                    class="listing-section listing-section--dirs"
+                    v-if="(fileStore.req?.numDirs ?? 0) > 0"
+                    ref="dirsSectionRef"
+                    class="listing-section-pad"
                     data-clear-on-click="true"
                   >
-                    <item
-                      v-for="item in dirs"
-                      :key="base64(item.name)"
-                      v-bind:index="item.index"
-                      v-bind:name="item.name"
-                      v-bind:isDir="item.isDir"
-                      v-bind:url="item.url"
-                      v-bind:modified="item.modified"
-                      v-bind:type="item.type"
-                      v-bind:size="item.size"
-                      v-bind:path="item.path"
-                      @dropAlongside="onItemDropAlongside"
-                      @rowPointerDown="onItemPointerDown"
+                    <div
+                      class="grid-pad"
+                      data-clear-on-click="true"
+                      :style="{ height: dirsWin.topPad + 'px' }"
+                    ></div>
+                    <div
+                      class="listing-section listing-section--dirs"
+                      data-clear-on-click="true"
                     >
-                    </item>
+                      <item
+                        v-for="item in dirs"
+                        :key="base64(item.name)"
+                        v-bind:index="item.index"
+                        v-bind:name="item.name"
+                        v-bind:isDir="item.isDir"
+                        v-bind:url="item.url"
+                        v-bind:modified="item.modified"
+                        v-bind:type="item.type"
+                        v-bind:size="item.size"
+                        v-bind:path="item.path"
+                        :folder-cover="folderCovers"
+                        @dropAlongside="onItemDropAlongside"
+                        @rowPointerDown="onItemPointerDown"
+                      >
+                      </item>
+                    </div>
+                    <div
+                      class="grid-pad"
+                      data-clear-on-click="true"
+                      :style="{ height: dirsWin.botPad + 'px' }"
+                    ></div>
                   </div>
-                  <div
-                    class="grid-pad"
-                    data-clear-on-click="true"
-                    :style="{ height: dirsWin.botPad + 'px' }"
-                  ></div>
-                </div>
 
-                <div
-                  v-if="
-                    (fileStore.req?.numDirs ?? 0) > 0 &&
-                    (fileStore.req?.numFiles ?? 0) > 0
-                  "
-                  class="folder-file-divider"
-                  data-clear-on-click="true"
-                ></div>
-
-                <div
-                  v-if="(fileStore.req?.numFiles ?? 0) > 0"
-                  ref="filesSectionRef"
-                  class="listing-section-pad"
-                  data-clear-on-click="true"
-                >
                   <div
-                    class="grid-pad"
+                    v-if="
+                      (fileStore.req?.numDirs ?? 0) > 0 &&
+                      (fileStore.req?.numFiles ?? 0) > 0
+                    "
+                    class="folder-file-divider"
                     data-clear-on-click="true"
-                    :style="{ height: filesWin.topPad + 'px' }"
                   ></div>
-                  <div class="listing-section" data-clear-on-click="true">
-                    <item
-                      v-for="item in files"
-                      :key="base64(item.name)"
-                      v-bind:index="item.index"
-                      v-bind:name="item.name"
-                      v-bind:isDir="item.isDir"
-                      v-bind:url="item.url"
-                      v-bind:modified="item.modified"
-                      v-bind:type="item.type"
-                      v-bind:size="item.size"
-                      v-bind:path="item.path"
-                      @dropAlongside="onItemDropAlongside"
-                      @rowPointerDown="onItemPointerDown"
-                    >
-                    </item>
+
+                  <div
+                    v-if="(fileStore.req?.numFiles ?? 0) > 0"
+                    ref="filesSectionRef"
+                    class="listing-section-pad"
+                    data-clear-on-click="true"
+                  >
+                    <div
+                      class="grid-pad"
+                      data-clear-on-click="true"
+                      :style="{ height: filesWin.topPad + 'px' }"
+                    ></div>
+                    <div class="listing-section" data-clear-on-click="true">
+                      <item
+                        v-for="item in files"
+                        :key="base64(item.name)"
+                        v-bind:index="item.index"
+                        v-bind:name="item.name"
+                        v-bind:isDir="item.isDir"
+                        v-bind:url="item.url"
+                        v-bind:modified="item.modified"
+                        v-bind:type="item.type"
+                        v-bind:size="item.size"
+                        v-bind:path="item.path"
+                        @dropAlongside="onItemDropAlongside"
+                        @rowPointerDown="onItemPointerDown"
+                      >
+                      </item>
+                    </div>
+                    <div
+                      class="grid-pad"
+                      data-clear-on-click="true"
+                      :style="{ height: filesWin.botPad + 'px' }"
+                    ></div>
                   </div>
-                  <div
-                    class="grid-pad"
-                    data-clear-on-click="true"
-                    :style="{ height: filesWin.botPad + 'px' }"
-                  ></div>
-                </div>
-              </template>
-
-              <!-- S4-1: items-based context menu. The same `<context-menu>`
-                 instance serves both right-click on a row (rowMenuItems)
-                 and right-click on empty listing space (background-
-                 MenuItems) — `onListingContextMenu` decides which to
-                 hand it based on event.target. ContextMenu handles
-                 keyboard nav, type-ahead, smart positioning. -->
-              <context-menu
-                :show="isContextMenuVisible"
-                :pos="contextMenuPos"
-                :items="contextMenuItems"
-                @hide="hideContextMenu"
-              />
+                </template>
+              </div>
+              <!-- /grid -->
 
               <input
                 style="display: none"
@@ -888,7 +1012,7 @@
       :open="confirmOpen"
       :title="confirmTitle"
       :message="confirmMessage"
-      :confirm-label="pendingPermanent ? 'Delete forever' : 'Move to Trash'"
+      :confirm-label="confirmLabel"
       cancel-label="Cancel"
       destructive
       @confirm="onDeleteConfirm"
@@ -966,6 +1090,7 @@
 </template>
 
 <script setup lang="ts">
+import { vQuietResize } from "@/utils/quietResizeObserver";
 import Icon from "@/components/Icon.vue";
 import { useAuthStore } from "@/stores/auth";
 import { useClipboardStore } from "@/stores/clipboard";
@@ -974,6 +1099,17 @@ import { usePanesStore } from "@/stores/panes";
 import { useLayoutStore } from "@/stores/layout";
 import { useTagsStore } from "@/stores/tags";
 import { useFavorites } from "@/composables/useFavorites";
+import { useVideoProgress } from "@/composables/useVideoProgress";
+import {
+  audioTracks,
+  folderTracks,
+  usePlayer,
+  type Track,
+} from "@/composables/usePlayer";
+import AlbumHeader from "@/components/files/AlbumHeader.vue";
+import { imageSlides, useSlideshow } from "@/composables/useSlideshow";
+import { usePhotoMap } from "@/composables/usePhotoGeo";
+import { mapEnabled } from "@/utils/constants";
 import { useRootLabel } from "@/composables/useRootLabel";
 import { usePreferences } from "@/composables/usePreferences";
 import { useFolderScrollMemory } from "@/composables/useFolderScrollMemory";
@@ -985,16 +1121,37 @@ import { useListingNavigation } from "@/composables/useListingNavigation";
 import { useTouchDevice } from "@/composables/useTouchDevice";
 import { usePullToRefresh } from "@/composables/usePullToRefresh";
 import { copy } from "@/utils/clipboard";
+import { removeLastDir } from "@/utils/url";
+import { downloadSelection } from "@/utils/download";
 import { sortListing } from "@/utils/secondarySort";
 import { useFolderSizes } from "@/composables/useFolderSizes";
+import { useFolderRename } from "@/composables/listing/useFolderRename";
+import { useListingDelete } from "@/composables/listing/useListingDelete";
+import { useListingPanels } from "@/composables/listing/useListingPanels";
+import { useListingSort } from "@/composables/listing/useListingSort";
+import { useListingViewMode } from "@/composables/listing/useListingViewMode";
+import { useNavHistory } from "@/composables/useNavHistory";
+import UiButton from "@/components/ui/UiButton.vue";
+import UiIconButton from "@/components/ui/UiIconButton.vue";
+import UiSegmented from "@/components/ui/UiSegmented.vue";
+import { useListingUpload } from "@/composables/listing/useListingUpload";
+import { useListingContextMenu } from "@/composables/listing/useListingContextMenu";
+import { useListingDropTargets } from "@/composables/listing/useListingDropTargets";
+import { useListingTouchDrag } from "@/composables/listing/useListingTouchDrag";
+import { useOsFileDrop } from "@/composables/listing/useOsFileDrop";
+import {
+  useLiveListing,
+  dirFromFilesUrl,
+} from "@/composables/listing/useLiveListing";
+import { useDragAutoScroll } from "@/composables/useDragAutoScroll";
+import { useListingClipboard } from "@/composables/listing/useListingClipboard";
+import { buildRowMenu, buildBackgroundMenu } from "@/utils/listingMenus";
 
-import { users, files as api, trash as trashApi } from "@/api";
 import { enableExec, unzipEnabled } from "@/utils/constants";
 import { isExtractable } from "@/utils/archive";
 import { isAudioTaggable } from "@/utils/audio";
 import { TypeaheadSession } from "@/utils/typeahead";
 import { moveDragBadge, endDragBadge } from "@/utils/dragCopyMoveBadge";
-import * as upload from "@/utils/upload";
 import { throttle } from "lodash-es";
 import { Base64 } from "js-base64";
 import { timeAgo } from "@/utils/relativeTime";
@@ -1007,7 +1164,7 @@ import Breadcrumbs from "@/components/Breadcrumbs.vue";
 import Action from "@/components/header/Action.vue";
 import Search from "@/components/Search.vue";
 import Item from "@/components/files/ListingItem.vue";
-import InfoPane from "@/components/files/InfoPane.vue";
+import { useDetailsPanel } from "@/composables/useDetailsPanel";
 import ComparePane from "@/components/files/ComparePane.vue";
 import QuickPeek from "@/components/files/QuickPeek.vue";
 import { useQuickPeek } from "@/composables/useQuickPeek";
@@ -1017,13 +1174,16 @@ import {
   TYPE_FILTER_ORDER,
   type TypeFilterKey,
 } from "@/utils/typeFilter";
-import { pastedFileName } from "@/utils/filename";
 import { pressStartedOnEmptyListing } from "@/utils/listingPress";
 import ImageHoverPreview from "@/components/files/ImageHoverPreview.vue";
 import InlineNewItem from "@/components/files/InlineNewItem.vue";
 import ListingSkeleton from "@/components/files/ListingSkeleton.vue";
 import EmptyState from "@/components/EmptyState.vue";
-import UndoToast from "@/components/UndoToast.vue";
+import {
+  folderLabel,
+  useSavedSearches,
+  useSaveSearchDialog,
+} from "@/composables/useSavedSearches";
 import ConfirmDialog from "@/components/ConfirmDialog.vue";
 import MoveCopyPanel from "@/components/files/MoveCopyPanel.vue";
 import BulkRenamePanel from "@/components/files/BulkRenamePanel.vue";
@@ -1031,12 +1191,10 @@ import TagPickerSheet from "@/components/files/TagPickerSheet.vue";
 import { useBulkTagPicker } from "@/composables/useBulkTagPicker";
 import ExtractPanel from "@/components/files/ExtractPanel.vue";
 import SharePanel from "@/components/files/SharePanel.vue";
-import { useToast } from "vue-toastification";
 import ContextMenu, { type MenuItem } from "@/components/ContextMenu.vue";
-import { useDropTarget } from "@/composables/useDropTarget";
-import { useTouchDrag } from "@/composables/useTouchDrag";
 import {
   computed,
+  defineAsyncComponent,
   inject,
   nextTick,
   onBeforeUnmount,
@@ -1045,16 +1203,15 @@ import {
   watch,
 } from "vue";
 import { useRoute, useRouter, onBeforeRouteUpdate } from "vue-router";
-import url from "@/utils/url";
 import { useI18n } from "vue-i18n";
 import { storeToRefs } from "pinia";
-import { removePrefix } from "@/api/utils";
-import { startTransfer } from "@/utils/transfers";
-import { resolveRowDropMode } from "@/utils/dropZone";
 
-const dragCounter = ref<number>(0);
+// The details panel loads on first use, keeping it out of the first paint.
+const InfoPane = defineAsyncComponent(
+  () => import("@/components/files/InfoPane.vue")
+);
+
 const width = ref<number>(window.innerWidth);
-const isContextMenuVisible = ref<boolean>(false);
 
 // ── Dual-pane / split view (2.5.0) ───────────────────────────────────
 // `panes.split` is the user's choice; `splitActive` also gates on width — the
@@ -1077,6 +1234,63 @@ const toggleSplit = () => {
   if (panes.split) panes.closeSplit();
   else panes.openSplit(route.path.replace(/\/?$/, "/"));
 };
+
+// ── Live listings: refresh when the server reports a change on screen ──
+// See composables/listing/useLiveListing.
+useLiveListing({
+  currentDir: () =>
+    fileStore.isListing ? (fileStore.req?.path ?? null) : null,
+  currentTree: () => !!fileStore.req?.savedSearch,
+  paneBDir: () =>
+    splitActive.value ? dirFromFilesUrl(panes.secondaryPath) : null,
+  refreshCurrent: () => {
+    fileStore.reload = true;
+  },
+  refreshPaneB: () => panes.refreshB(),
+});
+
+// ── Upload entry points (button, inputs, paste, drop) ──────────────────
+// See composables/listing/useListingUpload.
+const { startUpload, uploadFunc, uploadInput, onPasteUpload } =
+  useListingUpload({
+    routePath: () => route.path,
+    splitActive,
+  });
+
+// ── View mode (list / grid / gallery) + the View popover ────────────────
+// See composables/listing/useListingViewMode.
+// (Its own handle on the route: `route` is declared further down.)
+const viewRoute = useRoute();
+const {
+  viewMode,
+  setView,
+  VIEW_OPTIONS,
+  viewMenuShow,
+  viewMenuPos,
+  viewMenuItems,
+} = useListingViewMode({
+  folder: () => viewRoute.path,
+  split: {
+    available: splitAvailable,
+    active: splitActive,
+    toggle: toggleSplit,
+  },
+  onLayoutChange: () => {
+    setItemWeight();
+    fillWindow();
+  },
+  onViewModeRendered: () => {
+    listingGrid.measure();
+    listingGrid.update();
+  },
+});
+const viewOptions = VIEW_OPTIONS.map((o) => ({
+  value: o.key as ViewModeType,
+  label: o.label,
+  icon: o.icon,
+}));
+const navHistory = useNavHistory();
+
 // Interacting with the primary column makes pane A the active pane again (the
 // mirror of ComparePane's pointerdown), so global surfaces target it. No-op
 // when not split. Capture-phase so it fires before row handlers stop it.
@@ -1102,7 +1316,6 @@ watch(
   },
   { immediate: true }
 );
-const contextMenuPos = ref<{ x: number; y: number }>({ x: 0, y: 0 });
 
 const $showError = inject<IToastError>("$showError")!;
 const $showSuccess = inject<IToastSuccess>("$showSuccess")!;
@@ -1113,6 +1326,10 @@ const fileStore = useFileStore();
 const layoutStore = useLayoutStore();
 const tagsStore = useTagsStore();
 const prefs = usePreferences();
+// 4.0 3.2: folder tiles (grid / gallery) show cover art.
+const folderCovers = computed(() =>
+  prefs.get<boolean>("view.folderCovers", true)
+);
 // Shared lazy folder-size cache — feeds both the Size column display and,
 // when sorting by size, the folder sort order (see the `items` computed).
 const folderSizes = useFolderSizes();
@@ -1169,6 +1386,32 @@ onBeforeRouteUpdate(() => {
 
 const { t } = useI18n();
 
+// ── Sorting ──────────────────────────────────────────────────────────
+// Primary sort (server-persisted), secondary tiebreaker (prefs), the Sort
+// popover and the size-sort folder prefetch. Declared before `items`, which
+// reads `secondarySort` (see composables/listing/useListingSort).
+const {
+  nameSorted,
+  sizeSorted,
+  modifiedSorted,
+  nameIcon,
+  sizeIcon,
+  modifiedIcon,
+  sort,
+  sortLabel,
+  sortDirLabel,
+  sortMenuShow,
+  sortMenuPos,
+  openSortMenu,
+  sortMenuItems,
+  secondarySort,
+} = useListingSort({
+  t,
+  prefs,
+  folderSizes,
+  showError: (e) => $showError(e),
+});
+
 const listing = ref<HTMLElement | null>(null);
 const scrollSection = ref<HTMLElement | null>(null);
 
@@ -1178,15 +1421,13 @@ const scrollSection = ref<HTMLElement | null>(null);
 const isTouchDevice = useTouchDevice();
 const photoInput = ref<HTMLInputElement | null>(null);
 
-// Retract the mobile details sheet whenever the selection empties — covers
-// deselect-all AND navigation (the route watcher clears `selected`), so a
-// stale sheet never lingers over the next folder.
-watch(
-  () => fileStore.selectedCount,
-  (n) => {
-    if (n === 0) layoutStore.mobileDetailsOpen = false;
-  }
-);
+// Details panel (4.5): beside the list, over it, or a bottom sheet.
+const detailsPanel = useDetailsPanel();
+const modKeyLabel = /mac|iphone|ipad|ipod/i.test(
+  typeof navigator === "undefined" ? "" : navigator.platform
+)
+  ? "⌘"
+  : "Ctrl+";
 // v1.3 S6-1: RecycleScroller instance for the virtualized list view.
 // Held so we can scroll a previously-opened item back into view when the
 // user navigates back from a preview (the recycler's analog of the
@@ -1274,14 +1515,24 @@ const scrollActiveIntoView = (reqIndex: number) => {
     const sc = scrollSection.value;
     if (!sc) return;
     const sel = `[data-index="${reqIndex}"]`;
-    const found = sc.querySelector(sel) as HTMLElement | null;
-    if (found) {
-      found.scrollIntoView({ block: "nearest" });
-      return;
-    }
+    // The live row (the list recycler parks old views at -9999px with their
+    // content still in the DOM). Keyboard focus follows the cursor (7.1), so
+    // a screen reader announces the row and Tab carries on from it.
+    const live = () =>
+      [...sc.querySelectorAll<HTMLElement>(sel)].find(
+        (el) => !el.closest('[style*="-9999px"]')
+      ) ?? null;
+    const land = (el: HTMLElement | null) => {
+      if (!el) return;
+      el.scrollIntoView({ block: "nearest" });
+      el.focus({ preventScroll: true });
+    };
+    const found = live();
+    if (found) return land(found);
     if (viewMode.value === "list") {
       const pos = listRows.value.findIndex((r) => r.item?.index === reqIndex);
       if (pos >= 0) listScroller.value?.scrollToItem(pos);
+      requestAnimationFrame(() => land(live()));
       return;
     }
     // Grid/gallery target windowed-out of the DOM: jump proportionally, then
@@ -1291,13 +1542,28 @@ const scrollActiveIntoView = (reqIndex: number) => {
     if (vpos < 0) return;
     const frac = order.length > 1 ? vpos / (order.length - 1) : 0;
     sc.scrollTop = frac * Math.max(0, sc.scrollHeight - sc.clientHeight);
-    requestAnimationFrame(() => {
-      (sc.querySelector(sel) as HTMLElement | null)?.scrollIntoView({
-        block: "nearest",
-      });
-    });
+    requestAnimationFrame(() => land(live()));
   });
 };
+
+// After a reload (a rename, a move, coming back up from a folder) the row
+// that had focus is gone. If focus was lost with it, put it on the selected
+// row — the renamed file, the folder just left — so the keyboard carries on
+// from there (7.1).
+watch(
+  () => fileStore.req,
+  () => {
+    void nextTick(() => {
+      const active = document.activeElement as HTMLElement | null;
+      const lost = !active || active === document.body || active.id === "main";
+      if (!lost || fileStore.selected.length === 0) return;
+      const idx = fileStore.selected[0];
+      fileStore.activeIndex = idx;
+      scrollActiveIntoView(idx);
+    });
+  },
+  { flush: "post" }
+);
 
 const listingNav = useListingNavigation({
   ordered: () => orderedItems.value,
@@ -1306,6 +1572,31 @@ const listingNav = useListingNavigation({
   grid: () => viewMode.value !== "list",
   reveal: scrollActiveIntoView,
 });
+
+// Shift+F10 / the Menu key: the row menu for the focused item (or the
+// selection), else the folder menu, placed where a right-click would be.
+const openMenuFromKeyboard = () => {
+  const sc = scrollSection.value;
+  if (!sc) return;
+  let idx = fileStore.activeIndex;
+  if (idx < 0 && fileStore.selected.length > 0) idx = fileStore.selected[0];
+  const rowEl =
+    idx >= 0
+      ? ([...sc.querySelectorAll<HTMLElement>(`[data-index="${idx}"]`)].find(
+          (el) => !el.closest('[style*="-9999px"]')
+        ) ?? null)
+      : null;
+  const target = rowEl ?? sc;
+  const r = target.getBoundingClientRect();
+  target.dispatchEvent(
+    new MouseEvent("contextmenu", {
+      bubbles: true,
+      cancelable: true,
+      clientX: r.left + Math.min(48, r.width / 2),
+      clientY: rowEl ? r.top + r.height / 2 : r.top + 24,
+    })
+  );
+};
 
 // Enter → open the focused item (folder navigates in, file opens its preview).
 // Falls back to the first selected item so Enter works after a plain click too.
@@ -1359,64 +1650,72 @@ const dragSelect = useDragSelect({
 });
 onBeforeUnmount(() => dragSelect.cleanup());
 
-const nameSorted = computed(() =>
-  fileStore.req ? fileStore.req.sorting.by === "name" : false
-);
-
-const sizeSorted = computed(() =>
-  fileStore.req ? fileStore.req.sorting.by === "size" : false
-);
-
-const modifiedSorted = computed(() =>
-  fileStore.req ? fileStore.req.sorting.by === "modified" : false
-);
-
-const ascOrdered = computed(() =>
-  fileStore.req ? fileStore.req.sorting.asc : false
-);
-
 // Custom label for the files root ("My files"), set via the sidebar's
 // right-click rename. Falls back to the default at the root.
 const { rootLabel } = useRootLabel();
+
+// ── Saved search (4.0 5.3): this listing shows a search's results ─────────
+const savedSearch = computed(() => fileStore.req?.savedSearch ?? null);
+const savedSearchList = useSavedSearches();
+const saveSearchDialog = useSaveSearchDialog();
+const savedSearchFolderLabel = computed(() =>
+  savedSearch.value
+    ? folderLabel(
+        savedSearch.value.folder,
+        rootLabel.value || t("sidebar.myFiles")
+      )
+    : ""
+);
+const savedSearchCountLabel = computed(() => {
+  const s = savedSearch.value;
+  const shown = fileStore.req?.items.length ?? 0;
+  if (s && s.total > shown) {
+    return `first ${shown.toLocaleString()} of ${s.total.toLocaleString()}`;
+  }
+  return folderCountLabel.value;
+});
+const editSavedSearch = () => {
+  const s = savedSearch.value && savedSearchList.get(savedSearch.value.id);
+  if (s) saveSearchDialog.openEdit(s);
+};
+const deleteSavedSearch = () => {
+  const s = savedSearch.value;
+  if (!s) return;
+  savedSearchList.remove(s.id);
+  closeSavedSearch();
+};
+const closeSavedSearch = () => {
+  if (fileStore.req) void router.push(fileStore.req.url);
+};
 
 const folderTitle = computed(() => {
   if (!fileStore.req) return "";
   return fileStore.req.name || rootLabel.value || t("sidebar.myFiles");
 });
 
-// ── Section title as parent-folder drop + spring-load target (F2) ──
-// During a drag, the section-title area (the row that shows the
-// current folder name + meta) acts as a shortcut to the PARENT folder:
-//   • Drop on it           → move/copy the selection up one level
-//   • Hover 2 s during drag → navigate up one level (no drop required)
-// Both are gated by the existence of a parent — at the storage root
-// we suppress the drop target entirely (no parent to navigate to).
-const PARENT_SPRING_MS = 2000;
-const sectionDropActive = ref<boolean>(false);
-let sectionSpringTimer: number | null = null;
-let sectionDragDepth = 0;
-
-const { performDrop: performParentDrop } = useDropTarget();
-
-/** Parent folder URL relative to the current route, or null at root. */
-const parentFolderUrl = computed<string | null>(() => {
-  if (!fileStore.req?.isDir) return null;
-  const here = fileStore.req.url; // ends with "/"
-  // Strip trailing slash, then drop the last segment.
-  const trimmed = here.endsWith("/") ? here.slice(0, -1) : here;
-  const parent = url.removeLastDir(trimmed) + "/";
-  // If removing the last segment lands us back at the same place, we
-  // were already at the root — nothing to navigate to.
-  if (parent === here) return null;
-  return parent;
+// ── Drop targets around the listing (parent-folder title, pane A body,
+// "alongside" row drops); see composables/listing/useListingDropTargets.
+const {
+  performDrop: performParentDrop,
+  sectionDropActive,
+  parentFolderUrl,
+  goToParentFolder,
+  onSectionDragEnter,
+  onSectionDragOver,
+  onSectionDragLeave,
+  onSectionDrop,
+  paneADropActive,
+  onPaneADragEnter,
+  onPaneADragOver,
+  onPaneADragLeave,
+  onPaneADrop,
+  onListingDragEnd,
+  currentFolderUrl,
+  onItemDropAlongside,
+} = useListingDropTargets({
+  splitActive,
+  navigate: (path) => void router.push({ path }),
 });
-
-/** Click handler for the inline ↑ button. Same destination as the
- *  spring-load drag behavior so users get one mental model regardless
- *  of which input modality they're using. */
-const goToParentFolder = () => {
-  if (parentFolderUrl.value) router.push({ path: parentFolderUrl.value });
-};
 
 // ── Current-folder favorites (v1.3 S3-2) ────────────────────────────
 // Star toggle in the section-title eyebrow. Pinning the current
@@ -1437,350 +1736,31 @@ const onCurrentFolderFavToggle = () => {
   favoritesComposable.toggle(currentFolderPath.value);
 };
 
-const cancelSectionSpring = () => {
-  if (sectionSpringTimer !== null) {
-    window.clearTimeout(sectionSpringTimer);
-    sectionSpringTimer = null;
-  }
-};
-
-const onSectionDragEnter = (event: DragEvent) => {
-  // Gate on the active DRAG set (not the current selection) so a cross-pane
-  // drag — whose items live in `draggedItems`, not pane A's `selected` — also
-  // arms the parent spring-load when held over the split header (#18).
-  if (fileStore.draggedItems.length === 0) return;
-  if (!parentFolderUrl.value) return;
-  event.preventDefault();
-  sectionDragDepth++;
-  if (sectionDragDepth === 1) {
-    sectionDropActive.value = true;
-    // Spring-load: hover for PARENT_SPRING_MS → navigate up.
-    sectionSpringTimer = window.setTimeout(() => {
-      sectionSpringTimer = null;
-      sectionDropActive.value = false;
-      sectionDragDepth = 0;
-      if (parentFolderUrl.value) router.push({ path: parentFolderUrl.value });
-    }, PARENT_SPRING_MS);
-  }
-};
-
-const onSectionDragOver = (event: DragEvent) => {
-  if (fileStore.draggedItems.length === 0) return;
-  if (!parentFolderUrl.value) return;
-  event.preventDefault();
-  if (event.dataTransfer) {
-    event.dataTransfer.dropEffect =
-      event.ctrlKey || event.metaKey ? "copy" : "move";
-  }
-};
-
-const onSectionDragLeave = () => {
-  if (!parentFolderUrl.value) return;
-  sectionDragDepth = Math.max(0, sectionDragDepth - 1);
-  if (sectionDragDepth === 0) {
-    sectionDropActive.value = false;
-    cancelSectionSpring();
-  }
-};
-
-const onSectionDrop = (event: DragEvent) => {
-  // Drop wins over spring-load: kill the timer before any conflict
-  // prompts so we don't navigate mid-resolve.
-  cancelSectionSpring();
-  sectionDragDepth = 0;
-  sectionDropActive.value = false;
-  if (!parentFolderUrl.value) return;
-  void performParentDrop(event, parentFolderUrl.value);
-};
-
-// ── Pane A cross-pane drop overlay (#17) ─────────────────────────────
-// Mirrors ComparePane's `.compare-body--drop`: while an internal selection is
-// dragged over pane A's body, draw the same dashed accent frame so pane A reads
-// as a drop target too (previously only pane B lit up). Split-only — in single
-// pane these handlers early-return, so that path is byte-for-byte unchanged.
-// `fileStore.draggedItems` is the shared cross-pane drag set (written by either
-// pane's dragstart), so this fires for both A→A and B→A drags.
-const paneADropDepth = ref<number>(0);
-const paneADropActive = computed(
-  () =>
-    splitActive.value &&
-    paneADropDepth.value > 0 &&
-    fileStore.draggedItems.length > 0
-);
-const onPaneADragEnter = (event: DragEvent) => {
-  if (!splitActive.value || fileStore.draggedItems.length === 0) return;
-  event.preventDefault();
-  paneADropDepth.value++;
-};
-const onPaneADragOver = (event: DragEvent) => {
-  if (!splitActive.value || fileStore.draggedItems.length === 0) return;
-  event.preventDefault();
-  if (event.dataTransfer) {
-    event.dataTransfer.dropEffect =
-      event.ctrlKey || event.metaKey ? "copy" : "move";
-  }
-};
-const onPaneADragLeave = () => {
-  if (paneADropDepth.value > 0) paneADropDepth.value--;
-};
-const onPaneADrop = (event: DragEvent) => {
-  paneADropDepth.value = 0;
-  // Only internal cross-pane drags land here; OS-file drops (no draggedItems)
-  // are owned by the global document `drop` handler — don't double-handle them.
-  if (!splitActive.value || fileStore.draggedItems.length === 0) return;
-  // A row (folder into-zone, or a file row's dropAlongside) already handled it.
-  if ((event.target as HTMLElement | null)?.closest(".item")) return;
-  if (!currentFolderUrl.value) return;
-  void performParentDrop(event, currentFolderUrl.value);
-};
-
-// Drag-cancel safety net (review #1): Esc-cancelling a drag fires `dragend` but
-// NOT `dragleave`/`drop`, so a pending section spring-load timer would otherwise
-// still navigate ~PARENT_SPRING_MS later, and the pane-A drop overlay would stay
-// lit. Wired to the document `dragend` alongside `resetOpacity` (same rationale).
-const onListingDragEnd = () => {
-  cancelSectionSpring();
-  sectionDropActive.value = false;
-  sectionDragDepth = 0;
-  paneADropDepth.value = 0;
-};
-
-// `currentFolderUrl` — the current folder's url (trailing "/" like the
-// ListingItem rows, so a conflict prompt's `to` matches the breadcrumb).
-// Destination for an "alongside" drop (below) and for the touch drop path.
-const currentFolderUrl = computed<string>(() => fileStore.req?.url ?? "");
-
-// Alongside drop on any row → move into the CURRENT folder via the shared
-// useDropTarget.performDrop (target-agnostic; it just takes a destination
-// URL). A release on a row's non-into-zone area, or on any file row, routes
-// here. No-op if we somehow have no current folder.
-const onItemDropAlongside = (event: DragEvent) => {
-  if (!currentFolderUrl.value) return;
-  void performParentDrop(event, currentFolderUrl.value);
-};
-
-// ── Touch drag-and-drop (lifted from ListingItem, CH-2) ─────────────
-// HTML5 DnD never fires on touch, so a single pointer-based gesture
-// drives the SAME move pipeline (`useDropTarget.performDrop`) — conflict
-// prompt, self-drop guard, transfer indicator. This used to be one
-// useTouchDrag instance PER row; hoisting it here means the listing owns
-// exactly one regardless of how many rows are mounted. Rows forward their
-// pointerdown via the `rowPointerDown` event (mouse pointers are ignored
-// inside the composable, so desktop is untouched). Drop targets are any
-// element carrying `data-drop-url` — folder rows, breadcrumb segments,
-// and the current-folder area.
-let touchHighlightEl: HTMLElement | null = null;
-let touchSpringUrl: string | null = null;
-let touchSpringTimer: number | null = null;
-// Destination the in-flight touch drop will resolve to, cached on every
-// onMove so onDrop matches EXACTLY what was highlighted (the same robustness as
-// the desktop cached-into-zone fix). A folder url when over a folder's tight
-// into-zone (or a dedicated breadcrumb / current-folder target); the current
-// folder ("alongside") when over a folder row OUTSIDE its into-zone; null when
-// over nothing droppable (→ no-op drop).
-let touchDropUrl: string | null = null;
-
-const clearTouchHighlight = () => {
-  if (touchHighlightEl) {
-    touchHighlightEl.style.outline = "";
-    touchHighlightEl.style.outlineOffset = "";
-    touchHighlightEl = null;
-  }
-};
-const cancelTouchSpring = () => {
-  if (touchSpringTimer !== null) {
-    window.clearTimeout(touchSpringTimer);
-    touchSpringTimer = null;
-  }
-  touchSpringUrl = null;
-};
-const resolveDropEl = (el: Element | null): HTMLElement | null =>
-  (el?.closest?.("[data-drop-url]") as HTMLElement | null) ?? null;
-
-const listingTouchDrag = useTouchDrag<{ index: number }>({
-  // The ghost is created before onStart runs (so draggedItems isn't
-  // populated yet for this gesture); read the pressed row's name straight
-  // off the listing for the single-item label, matching the old per-row
-  // behavior. Multi-select uses the snapshot count once it exists.
-  ghostLabel: (p) => {
-    const c = fileStore.draggedItems.length;
-    if (c > 1) return `${c} items`;
-    return fileStore.req?.items[p.index]?.name ?? "";
-  },
-  // Edge auto-scroll during a touch drag targets the ACTUAL scroll
-  // container (the recycler in list view, the <section> in grid/gallery) —
-  // resolved by ptrScrollEl — rather than #listing, which isn't the scroller.
+// ── Touch drag-and-drop; see composables/listing/useListingTouchDrag ──
+const { onItemPointerDown } = useListingTouchDrag({
+  currentFolderUrl,
   scrollEl: () => ptrScrollEl.value,
-  onStart: (p) => fileStore.snapshotDragSelection(p.index),
-  onMove: (_p, x, y, el) => {
-    const raw = resolveDropEl(el);
-    const isFolderRow =
-      !!raw &&
-      raw.classList.contains("item") &&
-      raw.getAttribute("data-dir") === "true";
-    // Parity with desktop: a folder ROW is an into-folder target ONLY when the
-    // finger is in its tight icon+name into-zone. Outside that the drop goes
-    // "alongside" into the current folder, so don't highlight/spring the folder.
-    // Dedicated drop targets (breadcrumb segments, the current-folder area)
-    // aren't `.item` rows and keep their whole-element target.
-    const inIntoZone = isFolderRow && resolveRowDropMode(raw!, x, y) === "into";
-    const highlightEl = isFolderRow ? (inIntoZone ? raw : null) : raw;
-
-    if (highlightEl !== touchHighlightEl) {
-      clearTouchHighlight();
-      if (highlightEl) {
-        highlightEl.style.outline = "2px solid var(--color-accent, #6e72d9)";
-        highlightEl.style.outlineOffset = "-2px";
-        touchHighlightEl = highlightEl;
-      }
-    }
-
-    // Cache where this drop resolves: the highlighted target's url, else the
-    // current folder for a folder row we're not "into" ("alongside"), else null.
-    if (highlightEl) {
-      touchDropUrl = highlightEl.dataset.dropUrl ?? null;
-    } else if (isFolderRow) {
-      touchDropUrl = currentFolderUrl.value || null;
-    } else {
-      touchDropUrl = null;
-    }
-
-    // Spring-load: hovering a folder row's into-zone (not the current folder)
-    // for 2s drills into it so nested drops are possible (F6 parity).
-    const springUrl = inIntoZone ? (raw!.dataset.dropUrl ?? null) : null;
-    if (springUrl && springUrl !== fileStore.req?.url) {
-      if (touchSpringUrl !== springUrl) {
-        cancelTouchSpring();
-        touchSpringUrl = springUrl;
-        touchSpringTimer = window.setTimeout(() => {
-          touchSpringTimer = null;
-          void router.push({ path: springUrl });
-        }, 2000);
-      }
-    } else {
-      cancelTouchSpring();
-    }
-  },
-  onDrop: () => {
-    cancelTouchSpring();
-    clearTouchHighlight();
-    // Use the destination cached during onMove so the drop lands exactly where
-    // it was highlighted (no fresh recompute). null = released over nothing
-    // droppable → no-op.
-    const dest = touchDropUrl;
-    touchDropUrl = null;
-    if (!dest) return;
-    // Touch has no Ctrl/Cmd → always a move. performParentDrop reads the
-    // snapshot from fileStore.draggedItems and applies all the usual guards
-    // (incl. the from===to short-circuit, so an "alongside" drop is a no-op).
-    const synthetic = {
-      preventDefault: () => {},
-      ctrlKey: false,
-      metaKey: false,
-    } as unknown as DragEvent;
-    void performParentDrop(synthetic, dest);
-  },
-  onEnd: () => {
-    cancelTouchSpring();
-    clearTouchHighlight();
-    touchDropUrl = null;
-    fileStore.draggedItems = [];
-    // Swallow the synthetic click the browser fires on the drop row.
-    fileStore.suppressClicksUntil = Date.now() + 350;
-  },
+  navigate: (path) => void router.push({ path }),
+  performDrop: performParentDrop,
 });
-
-// Forwarded from each row's pointerdown (after the row's own read-only +
-// interactive-child guard). Mouse pointers are ignored inside the gesture.
-const onItemPointerDown = (event: PointerEvent, index: number) => {
-  listingTouchDrag.onPointerDown(event, { index });
-};
 
 // ── Rename the currently-viewed folder ─────────────────────────────────
-// Surfaced as a "Rename folder" action in the ⋯ menu (header section title
-// More dropdown). UX matches the inline row rename in ListingItem: swap
-// the h1 for an input, Enter commits, Esc/blur cancels. We can't rename
-// at the storage root (no parent to move into), so the action hides via
-// `canRenameCurrentFolder` when the folder has no usable parent.
+// "Rename folder" in the ⋯ menu; see composables/listing/useFolderRename.
 const router = useRouter();
-const isRenamingCurrentFolder = ref<boolean>(false);
-const folderRenameValue = ref<string>("");
-const folderRenameInputEl = ref<HTMLInputElement | null>(null);
-let folderRenameSubmitting = false;
-
-// Mirror the current-folder rename into the shared store flag so a background
-// listing refresh (e.g. a transfer's incremental reload) defers instead of
-// interrupting the rename mid-edit (see Files.vue's reload gate). Row rename /
-// new-folder / new-file already surface via layoutStore.currentPromptName.
-watch(isRenamingCurrentFolder, (active) => {
-  fileStore.inlineEditing = active;
+const {
+  isRenaming: isRenamingCurrentFolder,
+  value: folderRenameValue,
+  inputEl: folderRenameInputEl,
+  canRename: canRenameCurrentFolder,
+  start: startFolderRename,
+  cancel: cancelFolderRename,
+  onBlur: onFolderRenameBlur,
+  submit: submitFolderRename,
+} = useFolderRename({
+  renameFavorite: (from, to) => favoritesComposable.renamePath(from, to),
+  navigate: (path) => router.push({ path }),
+  showError: (e) => $showError(e),
 });
-
-const canRenameCurrentFolder = computed<boolean>(() => {
-  if (!authStore.user?.perm.rename) return false;
-  const req = fileStore.req;
-  if (!req || !req.isDir) return false;
-  // Don't expose at the storage root — there's no parent to move into.
-  // Root URL looks like "/files/" with no folder name.
-  if (!req.name) return false;
-  return true;
-});
-
-const startFolderRename = async () => {
-  if (!canRenameCurrentFolder.value || !fileStore.req) return;
-  folderRenameValue.value = fileStore.req.name;
-  folderRenameSubmitting = false;
-  isRenamingCurrentFolder.value = true;
-  await nextTick();
-  const el = folderRenameInputEl.value;
-  if (!el) return;
-  el.focus();
-  el.select();
-};
-
-const cancelFolderRename = () => {
-  if (folderRenameSubmitting) return;
-  isRenamingCurrentFolder.value = false;
-};
-
-const onFolderRenameBlur = () => {
-  if (folderRenameSubmitting) return;
-  // Small delay so an Enter keydown can commit before the blur cancel
-  // fires (input loses focus when the keydown fires too).
-  setTimeout(() => {
-    if (!folderRenameSubmitting && isRenamingCurrentFolder.value) {
-      cancelFolderRename();
-    }
-  }, 120);
-};
-
-const submitFolderRename = async () => {
-  if (folderRenameSubmitting || !fileStore.req) return;
-  const next = folderRenameValue.value.trim();
-  if (next === "" || next === fileStore.req.name) {
-    cancelFolderRename();
-    return;
-  }
-  folderRenameSubmitting = true;
-  const oldUrl = fileStore.req.url;
-  // Strip trailing slash before computing the parent (removeLastDir
-  // would otherwise drop the folder name itself, not its parent).
-  const trimmed = oldUrl.endsWith("/") ? oldUrl.slice(0, -1) : oldUrl;
-  const newUrl = url.removeLastDir(trimmed) + "/" + encodeURIComponent(next);
-  try {
-    await api.move([{ from: oldUrl, to: newUrl }]);
-    // Keep Favorites pointing at this folder (or descendants) pinned —
-    // follow the rename so the sidebar link doesn't break.
-    favoritesComposable.renamePath(oldUrl, newUrl);
-    // The route URL still points at the old name — navigate to the new
-    // path so the listing reloads against the renamed folder.
-    router.push({ path: newUrl });
-    isRenamingCurrentFolder.value = false;
-  } catch (e) {
-    if (e instanceof Error) $showError(e);
-    folderRenameSubmitting = false;
-  }
-};
 
 const folderMeta = computed(() => {
   const req = fileStore.req;
@@ -1862,34 +1842,6 @@ const items = computed(() => {
   };
 });
 
-// When sorting by size, prefetch EVERY folder's recursive size (not just the
-// visible rows the Size column lazy-loads) so the order is complete and
-// correct rather than settling only as the user scrolls. ensureMany skips
-// already-cached/in-flight folders and bounds concurrency, and the server
-// caches + singleflights, so repeats are cheap. Fires only while size-sort is
-// active; rows re-sort reactively as each resolves.
-//
-// This reads `fileStore.req` DIRECTLY, never the `items` computed — on purpose.
-// `items` depends on `secondarySort`, which is declared later in this setup, so
-// touching `items.value` under `immediate: true` would evaluate it before that
-// const is initialized: a temporal-dead-zone ReferenceError that broke the
-// whole view. The prefetch only needs the folder SET, not the sorted order.
-watch(
-  () => ({
-    by: fileStore.req?.sorting.by,
-    reqItems: fileStore.req?.items,
-  }),
-  ({ by, reqItems }) => {
-    if (by !== "size" || !reqItems) return;
-    void folderSizes.ensureMany(
-      reqItems
-        .filter((it) => it.isDir)
-        .map((d) => ({ path: d.url, mod: String(d.modified ?? "") }))
-    );
-  },
-  { immediate: true }
-);
-
 const files = computed((): ResourceItem[] => {
   const all = items.value.files;
   if (filesWin.end <= filesWin.start) {
@@ -1963,33 +1915,10 @@ const revealInVirtualList = (): boolean => {
   return true;
 };
 
-const nameIcon = computed(() => {
-  if (nameSorted.value && !ascOrdered.value) {
-    return "arrow-up";
-  }
-
-  return "arrow-down";
-});
-
-const sizeIcon = computed(() => {
-  if (sizeSorted.value && ascOrdered.value) {
-    return "arrow-down";
-  }
-
-  return "arrow-up";
-});
-
-const modifiedIcon = computed(() => {
-  if (modifiedSorted.value && ascOrdered.value) {
-    return "arrow-down";
-  }
-
-  return "arrow-up";
-});
-
 const headerButtons = computed(() => {
   return {
-    upload: authStore.user?.perm.create,
+    // Nothing can be created "in" a saved search's results (5.3).
+    upload: authStore.user?.perm.create && !savedSearch.value,
     download: authStore.user?.perm.download,
     shell: authStore.user?.perm.execute && enableExec,
     delete: fileStore.selectedCount > 0 && authStore.user?.perm.delete,
@@ -2021,6 +1950,82 @@ const headerButtons = computed(() => {
 // audio files (MP3 / FLAC). Drives the bulk "Edit tags" entry points (pill +
 // context menu). Non-audio items in a mixed selection are simply ignored; the
 // editor operates on the audio subset and states the count it'll affect.
+// 3.5: the play queue. A single selected track plays the folder from that
+// track; several play just those, in folder order.
+const player = usePlayer();
+const folderAudio = computed<Track[]>(() =>
+  fileStore.req?.isDir ? audioTracks(fileStore.req.items) : []
+);
+const selectedAudio = (): Track[] => {
+  const req = fileStore.req;
+  if (!req) return [];
+  return audioTracks(
+    fileStore.selected.map((i) => req.items[i]).filter(Boolean)
+  );
+};
+const playSelectedAudio = () => {
+  const sel = selectedAudio();
+  if (sel.length === 1) {
+    const all = folderAudio.value;
+    const start = all.findIndex((t) => t.path === sel[0].path);
+    player.playTracks(all, Math.max(0, start));
+  } else {
+    player.playTracks(sel);
+  }
+};
+const playFolderAt = async (folderUrl: string) => {
+  try {
+    const tracks = await folderTracks(folderUrl);
+    if (tracks.length === 0) {
+      $showError("No audio files in this folder");
+      return;
+    }
+    player.playTracks(tracks);
+  } catch (e) {
+    $showError(e as Error);
+  }
+};
+// 3.6: slideshow + photo map over this folder's images, in listing order.
+const slideshow = useSlideshow();
+const photoMap = usePhotoMap();
+// In the order (and with the type filter) the listing shows them.
+const folderImages = computed(() =>
+  fileStore.req?.isDir ? imageSlides(items.value.files) : []
+);
+const startSlideshow = (from?: ResourceItem) => {
+  const list = folderImages.value;
+  const start = from ? list.findIndex((s) => s.path === from.path) : 0;
+  slideshow.open(list, Math.max(0, start));
+};
+
+// Album header: folders that are mostly audio (2+ tracks, at least half of
+// the files).
+const showAlbumHeader = computed(() => {
+  const n = folderAudio.value.length;
+  const files = fileStore.req?.numFiles ?? 0;
+  return n >= 2 && n * 2 >= files && !splitActive.value;
+});
+
+// 3.4: selected videos, for Mark watched / unwatched.
+const videoProgress = useVideoProgress();
+const selectedVideoPaths = (): string[] => {
+  const req = fileStore.req;
+  if (!req) return [];
+  const out: string[] = [];
+  for (const idx of fileStore.selected) {
+    const item = req.items[idx];
+    if (item && !item.isDir && item.type === "video") out.push(item.path);
+  }
+  return out;
+};
+const selectedVideos = () => {
+  const paths = selectedVideoPaths();
+  return {
+    count: paths.length,
+    watched: paths.filter((p) => videoProgress.isWatched(p)).length,
+  };
+};
+
 const bulkAudioCount = computed(() => {
   const req = fileStore.req;
   if (!req) return 0;
@@ -2268,6 +2273,17 @@ const keyEvent = (event: KeyboardEvent) => {
   if (layoutStore.currentPrompt !== null) {
     return;
   }
+  // Nor any other dialog or panel (a confirm, the share panel…): keys typed
+  // there are theirs — Enter on a dialog's Cancel must not open the file
+  // behind it.
+  if (
+    (event.target as HTMLElement | null)?.closest?.(
+      '[role="dialog"], [aria-modal="true"]'
+    ) ||
+    document.querySelector('[aria-modal="true"]')
+  ) {
+    return;
+  }
 
   // Dual-pane (R4): F6 toggles the active pane (the OS convention for cycling
   // panes). Handled here — before the bail below — so it works whichever pane
@@ -2302,6 +2318,28 @@ const keyEvent = (event: KeyboardEvent) => {
     typeahead.reset();
   }
 
+  // Keyboard routes to things the mouse reaches (7.1): Shift+F10 opens the
+  // menu for the focused item, Alt+↑ goes to the parent folder.
+  {
+    const t = event.target as HTMLElement | null;
+    const tg = t?.tagName?.toLowerCase();
+    const inField =
+      tg === "input" || tg === "textarea" || t?.isContentEditable === true;
+    if (!inField && event.shiftKey && event.key === "F10") {
+      event.preventDefault();
+      openMenuFromKeyboard();
+      return;
+    }
+    if (!inField && event.altKey && event.key === "ArrowUp") {
+      const up = removeLastDir(route.path) + "/";
+      if (up !== route.path && up.startsWith("/files/")) {
+        event.preventDefault();
+        void router.push(up);
+      }
+      return;
+    }
+  }
+
   // ── Finder-style keyboard navigation (arrows / Home / End / Enter /
   //    type-ahead). WS10 removed the bare-key Delete/F2/Space actions + the
   //    global dispatcher shortcuts; these navigation keys are the only ones the
@@ -2315,7 +2353,23 @@ const keyEvent = (event: KeyboardEvent) => {
       navTag === "textarea" ||
       navTarget?.isContentEditable === true;
     const noChord = !event.metaKey && !event.ctrlKey && !event.altKey;
-    if (!typing && noChord) {
+    // A focused control keeps the keys it uses itself: Enter and Space
+    // activate a link or button (the skip link, a row's ☆), and arrows move
+    // inside a radio group, menu or list. Every other listing key (Delete,
+    // F2, type-ahead, arrows from a plain button) still reaches the listing,
+    // so a click that lands on a button inside a row doesn't disarm them.
+    const activates =
+      navTarget?.closest?.(
+        'a[href], button, select, summary, [role="button"], [role="link"], [role="menuitem"], [role="checkbox"], [role="switch"], [role="option"], [role="tab"], [role="radio"]'
+      ) != null;
+    const ownsArrows =
+      navTarget?.closest?.(
+        'select, [role="radiogroup"], [role="radio"], [role="menu"], [role="menuitem"], [role="listbox"], [role="option"], [role="tablist"], [role="tab"], [role="slider"]'
+      ) != null;
+    const isActivation = event.key === "Enter" || event.key === " ";
+    const isArrow = /^(Arrow(Up|Down|Left|Right)|Home|End)$/.test(event.key);
+    const onControl = (isActivation && activates) || (isArrow && ownsArrows);
+    if (!typing && noChord && !onControl) {
       switch (event.key) {
         case "ArrowDown":
           event.preventDefault();
@@ -2345,6 +2399,19 @@ const keyEvent = (event: KeyboardEvent) => {
           event.preventDefault();
           openActiveItem();
           return;
+        case "ContextMenu":
+          event.preventDefault();
+          openMenuFromKeyboard();
+          return;
+        case "F2": {
+          // Rename the one selected item inline (7.1: the palette and
+          // menus have long shown F2 for this).
+          if (!authStore.user?.perm.rename || fileStore.selectedCount !== 1)
+            return;
+          event.preventDefault();
+          layoutStore.showHover("rename");
+          return;
+        }
         case "/":
           // V2 #3: "/" reloads the current folder (was the "R" shortcut). Sits
           // before the type-ahead default so it isn't swallowed as a search key.
@@ -2469,7 +2536,14 @@ const keyEvent = (event: KeyboardEvent) => {
       break;
     case "s":
       event.preventDefault();
-      document.getElementById("download-button")?.click();
+      if (headerButtons.value.download) download();
+      break;
+    case "i":
+    case "I":
+      // ⌘I / Ctrl+I shows or hides the details panel (4.5), like Get Info.
+      if (splitActive.value) break;
+      event.preventDefault();
+      detailsPanel.toggle();
       break;
   }
 };
@@ -2486,258 +2560,18 @@ const preventDefault = (event: Event) => {
   }
 };
 
-// Document-level fallback to clear the internal-drag snapshot once a drag ends
-// (see the drop/dragend listeners in onMounted). Idempotent.
-const clearDragSnapshot = () => {
-  if (fileStore.draggedItems.length > 0) fileStore.draggedItems = [];
-};
+// Mouse-drag edge auto-scroll; see composables/useDragAutoScroll.
+const { onDragScrollOver, stopDragScroll } = useDragAutoScroll(
+  () => ptrScrollEl.value
+);
 
-// Esc-cancel safety net (registered as a capture keydown in onMounted): when a
-// drag is cancelled with Escape and the browser doesn't fire `dragend` — or the
-// source row unmounted mid-drag — the Copy/Move badge + drag snapshot get
-// stranded on screen. Re-run the same idempotent teardown the dragend nets do.
-// Guarded on an active drag so a plain Escape (clear selection) is unaffected.
-const onDragCancelKey = (event: KeyboardEvent) => {
-  if (event.key !== "Escape") return;
-  if (fileStore.draggedItems.length === 0) return;
-  endDragBadge();
-  clearDragSnapshot();
-  resetOpacity();
-  onListingDragEnd();
-  stopDragScroll();
-};
-
-// HTML5 (mouse) drag edge auto-scroll. Touch drag already auto-scrolls via
-// useTouchDrag; this brings the same behavior to mouse dragging so that
-// dragging a row (or OS files) toward the top/bottom edge gently scrolls the
-// listing — making deep drops reachable without letting go. Targets the real
-// scroll container (the recycler in list view, the <section> in grid/gallery)
-// via ptrScrollEl, matching the touch path. Speed is intentionally gentler
-// than touch ("not too quickly").
-const DRAG_EDGE = 56; // px from an edge where auto-scroll engages
-const DRAG_EDGE_SPEED = 8; // max px/frame (vs touch's 12)
-let dragScrollY = 0; // latest pointer Y during a drag
-let dragScrollDir = 0; // -1 = up, +1 = down, 0 = idle
-let dragScrollRaf: number | null = null;
-
-const dragScrollTick = () => {
-  dragScrollRaf = null;
-  const el = ptrScrollEl.value;
-  if (!el || dragScrollDir === 0) return;
-  const rect = el.getBoundingClientRect();
-  // How far the pointer is *into* the edge band → proportional speed ramp,
-  // so it eases in near the boundary and tops out at DRAG_EDGE_SPEED.
-  // Clamp the "into the band" depth to DRAG_EDGE so the speed never exceeds
-  // DRAG_EDGE_SPEED — the pointer can sit *past* the edge (over the header
-  // above the list / a bar below it), which would otherwise ramp dy beyond the
-  // cap and scroll faster than the intended gentle pace.
-  let dy = 0;
-  if (dragScrollDir < 0) {
-    const into = Math.min(DRAG_EDGE, DRAG_EDGE - (dragScrollY - rect.top));
-    if (into > 0) dy = -Math.ceil((into / DRAG_EDGE) * DRAG_EDGE_SPEED);
-  } else {
-    const into = Math.min(DRAG_EDGE, DRAG_EDGE - (rect.bottom - dragScrollY));
-    if (into > 0) dy = Math.ceil((into / DRAG_EDGE) * DRAG_EDGE_SPEED);
-  }
-  if (dy !== 0) {
-    el.scrollTop += dy;
-    dragScrollRaf = requestAnimationFrame(dragScrollTick);
-  } else {
-    dragScrollDir = 0;
-  }
-};
-
-const onDragScrollOver = (event: DragEvent) => {
-  const el = ptrScrollEl.value;
-  if (!el) return;
-  const rect = el.getBoundingClientRect();
-  dragScrollY = event.clientY;
-  // Only engage when the pointer is horizontally over the scroll area, so a
-  // drag across the sidebar/info-pane doesn't scroll the listing.
-  const insideX = event.clientX >= rect.left && event.clientX <= rect.right;
-  let dir = 0;
-  if (insideX) {
-    if (dragScrollY < rect.top + DRAG_EDGE) dir = -1;
-    else if (dragScrollY > rect.bottom - DRAG_EDGE) dir = 1;
-  }
-  dragScrollDir = dir;
-  if (dir !== 0 && dragScrollRaf === null) {
-    dragScrollRaf = requestAnimationFrame(dragScrollTick);
-  }
-};
-
-const stopDragScroll = () => {
-  dragScrollDir = 0;
-  if (dragScrollRaf !== null) {
-    cancelAnimationFrame(dragScrollRaf);
-    dragScrollRaf = null;
-  }
-};
-
-/**
- * Capture the current selection into the app clipboard (NOT the OS clipboard —
- * items are pasted via the background transfer pipeline). `mode` is explicit so
- * the context menu can call this without synthesizing keyboard events.
- * Permission gates mirror the backend's transfer checks: a cut pastes as a
- * MOVE (perm.rename), a copy pastes as a COPY (perm.create). With nothing
- * selected (or no permission) this no-ops WITHOUT preventDefault, so ⌘C still
- * performs the browser's native text-selection copy.
- */
-const clipboardCapture = (mode: "copy" | "cut", event?: Event): void => {
-  if (fileStore.req === null) return;
-  if (mode === "cut" && !authStore.user?.perm.rename) return;
-  if (mode === "copy" && !authStore.user?.perm.create) return;
-
-  const items = [];
-  for (const i of fileStore.selected) {
-    items.push({
-      from: fileStore.req.items[i].url,
-      name: fileStore.req.items[i].name,
-      size: fileStore.req.items[i].size,
-      modified: fileStore.req.items[i].modified,
-    });
-  }
-  if (items.length === 0) return;
-
-  event?.preventDefault();
-  clipboardStore.$patch({
-    key: mode,
-    items,
-    path: route.path,
-  });
-};
-
-/**
- * Paste the app clipboard into `dest` (a folder URL; defaults to the current
- * folder). Runs through the shared background transfer pipeline, so a
- * same-volume cut→paste lands on the 2.3.0 fast lane automatically.
- *
- * Same-folder handling (Stage 1):
- *   - CUT pasted back into its source folder is a NO-OP that just disarms the
- *     clipboard (Finder semantics) — previously this moved every item onto a
- *     "(1)" suffix of itself, effectively renaming the originals.
- *   - COPY pasted into its source folder duplicates every item with the
- *     backend's "(N)" suffix directly — no conflict prompt. Every item
- *     trivially collides with itself there, and surfacing "Override" for a
- *     self-copy is a destructive trap, so keep-both is the only resolution.
- */
-const paste = async (dest?: string) => {
-  if (clipboardStore.items.length === 0) return;
-
-  const rawDest = dest ?? route.path;
-  const path = rawDest.endsWith("/") ? rawDest : rawDest + "/";
-  const clipSrc = clipboardStore.path
-    ? clipboardStore.path.endsWith("/")
-      ? clipboardStore.path
-      : clipboardStore.path + "/"
-    : "";
-  const samePlace = clipSrc === path;
-
-  const isMove = clipboardStore.key === "cut";
-  const kind: "move" | "copy" = isMove ? "move" : "copy";
-
-  if (isMove && samePlace) {
-    clipboardStore.resetClipboard();
-    return;
-  }
-
-  const items: any[] = [];
-  for (const item of clipboardStore.items) {
-    const from = item.from.endsWith("/") ? item.from.slice(0, -1) : item.from;
-    const to = path + encodeURIComponent(item.name);
-    items.push({
-      from,
-      to,
-      name: item.name,
-      size: item.size,
-      modified: item.modified,
-      overwrite: false,
-      rename: samePlace,
-    });
-  }
-
-  if (items.length === 0) {
-    return;
-  }
-
-  // Run the paste through the SHARED background transfer — the same path the
-  // move/copy tool and drag-drop use. The floating transfer dock then (a) shows
-  // the progress notification the user expects and (b) refreshes the listing
-  // when the job settles, so the pasted file becomes visible without a manual
-  // reload. (Previously paste called api.move/api.copy directly: no dock, and
-  // the refresh hung on a one-off `fileStore.reload` flag.) Per-item overwrite /
-  // rename flags set during conflict resolution are carried through by
-  // `startTransfer` → `toTransferItems`.
-  const run = () => {
-    if (items.length === 0) return;
-    void startTransfer(kind, items)
-      .then(() => {
-        // Selecting the pasted items in the destination is handled centrally
-        // when the job settles (TransferDock), using the server's resolved
-        // destination names — so it works whether you paste in place (the new
-        // copies get a "(1)" suffix and the originals drop out) or after
-        // navigating to another folder. A cut+paste consumes the clipboard; a
-        // copy+paste keeps it so you can paste again elsewhere.
-        if (isMove) clipboardStore.resetClipboard();
-      })
-      .catch($showError);
-  };
-
-  // Same-folder copy: every item collides with itself, so skip the conflict
-  // prompt and duplicate with the backend "(N)" suffix (rename was set above).
-  if (samePlace) {
-    run();
-    return;
-  }
-
-  const conflict = await upload.checkMoveConflict(items, path);
-
-  if (conflict.length > 0) {
-    // Paste path: source is the clipboard's origin folder, target is
-    // the current route. clipboardStore.path is the directory the cut
-    // / copied items came from.
-    layoutStore.showHover({
-      prompt: "resolve-conflict",
-      props: {
-        conflict: conflict,
-        from: clipboardStore.path,
-        to: path,
-      },
-      confirm: (ev: Event, result: Array<ConflictingResource>) => {
-        ev.preventDefault();
-        layoutStore.closeHovers();
-        for (let i = result.length - 1; i >= 0; i--) {
-          const item = result[i];
-          if (item.checked.length == 2) {
-            items[item.index].rename = true;
-          } else if (item.checked.length == 1 && item.checked[0] == "origin") {
-            items[item.index].overwrite = true;
-          } else {
-            // Skipped (this is what "Skip all conflicting files" produces for
-            // every row) — drop it from the batch.
-            items.splice(item.index, 1);
-          }
-        }
-        if (items.length > 0) {
-          run();
-        } else {
-          // Every conflicting item was skipped, so there's nothing left to
-          // transfer. Without this the dialog just closed silently and the
-          // user had no idea whether anything happened (the reported bug).
-          $showSuccess(
-            `All conflicting items were skipped — nothing was ${
-              isMove ? "moved" : "copied"
-            }.`
-          );
-        }
-      },
-    });
-
-    return;
-  }
-
-  run();
-};
+// App clipboard: ⌘X / ⌘C capture and paste; see
+// composables/listing/useListingClipboard.
+const { clipboardCapture, paste } = useListingClipboard({
+  routePath: () => route.path,
+  showError: (e: Error | string) => $showError(e),
+  showSuccess: (m: string) => $showSuccess(m),
+});
 
 const columnsResize = () => {
   // CH-1: recompute grid columns + tile height + the visible window from
@@ -2755,315 +2589,22 @@ const scrollEvent = throttle(() => {
   listingGrid.update();
 }, 100);
 
-const dragEnter = () => {
-  dragCounter.value++;
-
-  // When the user starts dragging an item, put every
-  // file on the listing with 50% opacity.
-  const items = document.getElementsByClassName("item");
-
-  Array.from(items).forEach((file: Element) => {
-    // V3-B #4: never re-dim the active drop target. dragenter fires on every
-    // child element the cursor crosses, so this runs repeatedly during a drag.
-    // ListingItem.enterIntoZone set the hovered folder to opacity:1 and its
-    // `inIntoZone` guard won't re-assert — so re-dimming it here is exactly
-    // what made the highlighted folder flicker bright→dim. Skipping rows that
-    // carry `item--drop-into` lets the highlight and the spring-load ring
-    // coexist, while rows virtualized in mid-drag still get dimmed.
-    if (file.classList.contains("item--drop-into")) return;
-    (file as HTMLElement).style.opacity = "0.5";
-  });
-};
-
-const dragLeave = () => {
-  dragCounter.value--;
-
-  if (dragCounter.value == 0) {
-    resetOpacity();
-    // The drag fully left the document. An OS-file drag that exits the window
-    // without dropping fires neither `drop` nor `dragend` on us, so this is the
-    // only signal to halt the edge auto-scroll rAF (otherwise it busy-loops).
-    stopDragScroll();
-  }
-};
-
-const drop = async (event: DragEvent) => {
-  event.preventDefault();
-  dragCounter.value = 0;
-  resetOpacity();
-
-  const dt = event.dataTransfer;
-  let el: HTMLElement | null = event.target as HTMLElement;
-
-  if (fileStore.req === null || dt === null || dt.files.length <= 0) return;
-
-  for (let i = 0; i < 5; i++) {
-    if (el !== null && !el.classList.contains("item")) {
-      el = el.parentElement;
-    }
-  }
-
-  const files: UploadList = (await upload.scanFiles(dt)) as UploadList;
-
-  // Dual-pane: when the OS-file drop lands inside pane B (ComparePane), the base
-  // destination is pane B's folder, not pane A's route path. This single global
-  // handler catches every OS-file drop (it's on `document`); without this, a drop
-  // on pane B's empty space or a file row fell through to pane A's path. A drop
-  // landing ON a folder row still uploads into that row's folder — resolved just
-  // below from its `data-drop-url`, which is already pane-correct.
-  const inPaneB =
-    (event.target as HTMLElement | null)?.closest?.(".compare-pane") != null;
-  const basePath = inPaneB ? panes.secondaryPath : route.path;
-  let path = basePath.endsWith("/") ? basePath : basePath + "/";
-
-  // Upload INTO a folder ONLY when the cursor is over its icon + name — the same
-  // shared `resolveRowDropMode` hit-test that draws the highlight (path #4 of the
-  // four drop surfaces; see utils/dropZone). Anywhere else on the row (or empty
-  // space) keeps `path` as the current directory, so the file uploads "alongside".
-  // The target folder's url is the row's `data-drop-url` (set only for droppable,
-  // non-read-only folders) — no Vue-internals poke.
-  const intoFolderUrl =
-    el !== null &&
-    el.classList.contains("item") &&
-    resolveRowDropMode(el, event.clientX, event.clientY) === "into"
-      ? el.dataset.dropUrl
-      : undefined;
-  if (intoFolderUrl) {
-    path = intoFolderUrl;
-
-    try {
-      (await api.fetch(path)).items;
-    } catch (error: any) {
-      $showError(error);
-      return;
-    }
-  }
-
-  const conflict = await upload.checkConflict(files, path);
-
-  // Build a preselect list of every uploaded file's destination path.
-  // For folder-uploads, `fullPath` carries the relative path inside
-  // the dropped folder (already decoded from webkitRelativePath); for
-  // plain file drops, `name` is the bare filename (also decoded).
-  const buildPreselect = (sourceFiles: typeof files) =>
-    sourceFiles.map((f) => removePrefix(path) + (f.fullPath || f.name));
-
-  if (conflict.length > 0) {
-    layoutStore.showHover({
-      prompt: "resolve-conflict",
-      props: {
-        conflict: conflict,
-        isUploadAction: true,
-        to: path,
-      },
-      confirm: (event: Event, result: Array<ConflictingResource>) => {
-        event.preventDefault();
-        layoutStore.closeHovers();
-        for (let i = result.length - 1; i >= 0; i--) {
-          const item = result[i];
-          if (item.checked.length == 2) {
-            continue;
-          } else if (item.checked.length == 1 && item.checked[0] == "origin") {
-            files[item.index].overwrite = true;
-          } else {
-            files.splice(item.index, 1);
-          }
-        }
-        if (files.length > 0) {
-          upload.handleFiles(files, path, true);
-          // Re-select against the post-conflict-resolution survivors
-          // so skipped files don't end up "selected but missing". Preselect is
-          // a pane-A concept; skip it for pane-B uploads (those refresh pane B).
-          if (!inPaneB) fileStore.setPreselect(buildPreselect(files));
-        }
-      },
-    });
-
-    return;
-  }
-
-  upload.handleFiles(files, path);
-  if (!inPaneB) fileStore.setPreselect(buildPreselect(files));
-};
-
-// ── Paste-to-upload (v2.7) ───────────────────────────────────────────
-// ⌘V with FILES on the OS clipboard (a screenshot, a Finder copy) uploads
-// them into the active pane's folder. Registered on `document` (like the OS
-// drop handler) so it works wherever focus sits, with the same guards the
-// keyboard handler uses. The app's own cut/copy clipboard keeps priority:
-// when it's armed, ⌘V means "paste those items" (handled in keyEvent) and
-// this handler stays out of the way.
-const onPasteUpload = async (event: ClipboardEvent) => {
-  if (layoutStore.currentPrompt !== null) return;
-  if (!authStore.user?.perm.create) return;
-  if (clipboardStore.key !== "") return; // internal clipboard wins
-  const t = event.target as HTMLElement | null;
-  const tag = t?.tagName?.toLowerCase();
-  if (tag === "input" || tag === "textarea" || t?.isContentEditable) return;
-  const clipFiles = event.clipboardData?.files;
-  if (!clipFiles || clipFiles.length === 0) return; // plain text — not ours
-  event.preventDefault();
-
-  // Paste lands in the ACTIVE pane's folder (split) or the current route.
-  const inPaneB = splitActive.value && panes.activePane === "b";
-  const basePath = inPaneB ? panes.secondaryPath : route.path;
-  const path = basePath.endsWith("/") ? basePath : basePath + "/";
-
-  const now = new Date();
-  const uploadFiles: UploadList = [];
-  for (let i = 0; i < clipFiles.length; i++) {
-    const file = clipFiles[i];
-    uploadFiles.push({
-      file,
-      // Generic clipboard names ("image.png") get a timestamp so repeat
-      // pastes don't fight the conflict dialog every time.
-      name: pastedFileName(file.name, now),
-      size: file.size,
-      isDir: false,
-    });
-  }
-
-  const buildPreselect = (sourceFiles: typeof uploadFiles) =>
-    sourceFiles.map((f) => removePrefix(path) + f.name);
-
-  const conflict = await upload.checkConflict(uploadFiles, path);
-  if (conflict.length > 0) {
-    layoutStore.showHover({
-      prompt: "resolve-conflict",
-      props: {
-        conflict: conflict,
-        isUploadAction: true,
-        to: path,
-      },
-      confirm: (e: Event, result: Array<ConflictingResource>) => {
-        e.preventDefault();
-        layoutStore.closeHovers();
-        for (let i = result.length - 1; i >= 0; i--) {
-          const item = result[i];
-          if (item.checked.length == 2) {
-            continue;
-          } else if (item.checked.length == 1 && item.checked[0] == "origin") {
-            uploadFiles[item.index].overwrite = true;
-          } else {
-            uploadFiles.splice(item.index, 1);
-          }
-        }
-        if (uploadFiles.length > 0) {
-          upload.handleFiles(uploadFiles, path, true);
-          if (!inPaneB) fileStore.setPreselect(buildPreselect(uploadFiles));
-        }
-      },
-    });
-    return;
-  }
-
-  upload.handleFiles(uploadFiles, path);
-  if (!inPaneB) fileStore.setPreselect(buildPreselect(uploadFiles));
-};
-
-const uploadInput = async (event: Event) => {
-  const files = (event.currentTarget as HTMLInputElement)?.files;
-  if (files === null) return;
-
-  const folder_upload = !!files[0].webkitRelativePath;
-
-  const uploadFiles: UploadList = [];
-  for (let i = 0; i < files.length; i++) {
-    const file = files[i];
-    const fullPath = folder_upload ? file.webkitRelativePath : undefined;
-    uploadFiles.push({
-      file,
-      name: file.name,
-      size: file.size,
-      isDir: false,
-      fullPath,
-    });
-  }
-
-  const path = route.path.endsWith("/") ? route.path : route.path + "/";
-  const conflict = await upload.checkConflict(uploadFiles, path);
-
-  // Mirror dropUpload's preselect behavior so users see their freshly-
-  // uploaded files highlighted in the destination — consistent UX
-  // regardless of which upload entry point they used.
-  const buildPreselect = (sourceFiles: typeof uploadFiles) =>
-    sourceFiles.map((f) => removePrefix(path) + (f.fullPath || f.name));
-
-  if (conflict.length > 0) {
-    layoutStore.showHover({
-      prompt: "resolve-conflict",
-      props: {
-        conflict: conflict,
-        isUploadAction: true,
-        to: path,
-      },
-      confirm: (event: Event, result: Array<ConflictingResource>) => {
-        event.preventDefault();
-        layoutStore.closeHovers();
-        for (let i = result.length - 1; i >= 0; i--) {
-          const item = result[i];
-          if (item.checked.length == 2) {
-            continue;
-          } else if (item.checked.length == 1 && item.checked[0] == "origin") {
-            uploadFiles[item.index].overwrite = true;
-          } else {
-            uploadFiles.splice(item.index, 1);
-          }
-        }
-        if (uploadFiles.length > 0) {
-          upload.handleFiles(uploadFiles, path, true);
-          fileStore.setPreselect(buildPreselect(uploadFiles));
-        }
-      },
-    });
-
-    return;
-  }
-
-  upload.handleFiles(uploadFiles, path);
-  fileStore.setPreselect(buildPreselect(uploadFiles));
-};
-
-const resetOpacity = () => {
-  const items = document.getElementsByClassName("item");
-
-  Array.from(items).forEach((file: Element) => {
-    (file as HTMLElement).style.opacity = "1";
-    // Clear any lingering drop-into highlight (covers Esc-cancel while the
-    // cursor was still inside a folder's into-zone).
-    file.classList.remove("item--drop-into");
-  });
-};
-
-const sort = (by: string) => {
-  let asc = false;
-
-  if (by === "name") {
-    if (nameIcon.value === "arrow-up") {
-      asc = true;
-    }
-  } else if (by === "size") {
-    if (sizeIcon.value === "arrow-up") {
-      asc = true;
-    }
-  } else if (by === "modified") {
-    if (modifiedIcon.value === "arrow-up") {
-      asc = true;
-    }
-  } else if (by === "extension") {
-    // v1.3 S3-5: default to ascending alphabetical extension order
-    // when first selected; subsequent clicks toggle direction. No
-    // column-header for extension yet (S3-4 popover will add proper
-    // direction toggling for it), so the cycle-button entry point
-    // just commits ascending the first time.
-    asc = true;
-  }
-
-  // Delegate to the shared dispatcher (optimistic re-sort + persist). The
-  // asc above is computed from the CURRENT sort icons, so re-clicking a
-  // column toggles its direction.
-  void sortRaw(by as SortKey, asc);
-};
+// OS-file drops, drag dimming and drag teardown nets; see
+// composables/listing/useOsFileDrop. Listeners are wired in onMounted.
+const {
+  dragEnter,
+  dragLeave,
+  drop,
+  resetOpacity,
+  clearDragSnapshot,
+  onDragCancelKey,
+} = useOsFileDrop({
+  routePath: () => route.path,
+  startUpload,
+  showError: (e) => $showError(e),
+  stopDragScroll,
+  onListingDragEnd,
+});
 
 const windowsResize = throttle(() => {
   columnsResize();
@@ -3079,99 +2620,9 @@ const windowsResize = throttle(() => {
   fillWindow();
 }, 100);
 
-const download = () => {
-  if (fileStore.req === null) return;
-
-  if (
-    fileStore.selectedCount === 1 &&
-    !fileStore.req.items[fileStore.selected[0]].isDir
-  ) {
-    api.download(null, fileStore.req.items[fileStore.selected[0]].url);
-    return;
-  }
-
-  // Nothing selected → confirm before downloading the entire folder
-  if (fileStore.selectedCount === 0) {
-    const folderName = fileStore.req.name || "this folder";
-    const ok = window.confirm(
-      `Nothing is selected. This will download the entire contents of "${folderName}" as an archive. Continue?`
-    );
-    if (!ok) return;
-  }
-
-  layoutStore.showHover({
-    prompt: "download",
-    confirm: (format: any) => {
-      layoutStore.closeHovers();
-
-      const files = [];
-
-      if (fileStore.selectedCount > 0 && fileStore.req !== null) {
-        for (const i of fileStore.selected) {
-          files.push(fileStore.req.items[i].url);
-        }
-      } else {
-        files.push(route.path);
-      }
-
-      api.download(format, ...files);
-    },
-  });
-};
-
-// ── Per-folder view-mode memory (v1.3 S3-3) ─────────────────────────
-// localStorage map keyed by folder URL. Per-folder overrides win over
-// the user's global default. Locked decision: per-device, not
-// cross-device — view mode is fundamentally shaped by viewport.
-// View mode (list / grid / gallery) is a single PER-USER account preference,
-// persisted server-side via `users.update` and mirrored locally through
-// `authStore.updateUser`. It deliberately retains across folders — the chosen
-// layout is the user's, not the folder's, so navigating around never resets it.
-// (This replaces the old per-folder localStorage override.)
-const persistViewMode = async (mode: ViewModeType) => {
-  if (!authStore.user) return;
-  const data = { id: authStore.user.id, viewMode: mode };
-  try {
-    await users.update(data, ["viewMode"]);
-  } catch {
-    // Failing to persist shouldn't block the visible switch — the optimistic
-    // ref update below already applied it for this session.
-  }
-  authStore.updateUser(data);
-};
-
-const setView = async (mode: string) => {
-  if (!authStore.user) return;
-  if (viewMode.value === mode) return;
-  layoutStore.closeHovers();
-  viewMode.value = mode as ViewModeType; // optimistic — show immediately
-  setItemWeight();
-  fillWindow();
-  void persistViewMode(mode as ViewModeType);
-};
-
-// Source of truth for the active layout. Seeded from the account default and
-// kept in sync if that default changes elsewhere (command palette, Profile, or
-// another tab via the auth store).
-const viewMode = ref<ViewModeType>(authStore.user?.viewMode ?? "list");
-
-watch(
-  () => authStore.user?.viewMode,
-  (mode) => {
-    if (mode && mode !== viewMode.value) viewMode.value = mode;
-  }
-);
-
-// CH-1: a view-mode switch (list ↔ grid ↔ gallery) changes the tile
-// dimensions + column count. Re-measure + re-window AFTER the DOM has
-// re-rendered with the new mode's classes (so the grid metrics are read
-// from the correct layout, not the outgoing one).
-watch(viewMode, () => {
-  nextTick(() => {
-    listingGrid.measure();
-    listingGrid.update();
-  });
-});
+// The selection, or the whole folder (shared helper: zip, or the format
+// prompt when an admin asked for it).
+const download = () => downloadSelection(route.path);
 
 const totalItems = computed(
   () => (fileStore.req?.numDirs ?? 0) + (fileStore.req?.numFiles ?? 0)
@@ -3185,7 +2636,7 @@ const toggleSelectAll = () => {
   if (allSelected.value) {
     fileStore.selected = [];
   } else {
-    const indices = (fileStore.req?.items ?? []).map((it: any) => it.index);
+    const indices = (fileStore.req?.items ?? []).map((it) => it.index);
     fileStore.selected = indices;
   }
 };
@@ -3208,334 +2659,35 @@ const inlineNewKind = computed<"newDir" | "newFile" | null>(() => {
 });
 
 // ── Delete → confirm → trash + Undo-restores toast ───────────────────
-// (Stage 8 flow, rebuilt for the 2.4.0 Stage 2 recycle bin.) Flow:
-//   1. Any "delete" trigger (header button, palette, pill, ctx menu, the
-//      Delete key) routes through the confirm dialog.
-//   2. Confirm → the delete API runs IMMEDIATELY — the backend MOVES the
-//      items into the trash (an instant same-volume rename) and returns a
-//      trashId per item.
-//   3. An Undo toast shows for 10s; Undo RESTORES the trashed entries (the
-//      delete already happened — undo is a real round-trip, so it works
-//      even after navigating away). Items also remain recoverable from the
-//      Trash view long after the toast is gone.
-//   4. Shift+Delete (or the Trash view) deletes permanently: same confirm
-//      dialog with "Delete forever" wording, no undo.
-// The legacy modal is still kept in Prompts.vue for the file-editor
-// delete case (where `isListing === false`).
-const $toast = useToast();
-const UNDO_WINDOW_MS = 5000;
+// See composables/listing/useListingDelete for the flow.
+const {
+  confirmOpen,
+  confirmTitle,
+  confirmMessage,
+  confirmLabel,
+  openDeleteConfirm,
+  onDeleteConfirm,
+  onDeleteCancel,
+  collectSelectedDeleteItems,
+} = useListingDelete({
+  visibleItems: () => [...items.value.dirs, ...items.value.files],
+  showError: (e) => $showError(e),
+});
 
-const confirmOpen = ref(false);
-const confirmTitle = ref("");
-const confirmMessage = ref("");
-const pendingConfirm = ref<{ url: string; name: string }[]>([]);
-const pendingPermanent = ref(false);
-
-// After an optimistic delete, move the selection to the nearest remaining
-// item so a follow-up Shift+Delete (RC-10) has a target instead of
-// no-opping on an empty selection. Mirrors the image-preview delete flow,
-// which already advances to a neighbor. Runs BEFORE the deleted items are
-// hidden by the pending filter, so the pre-delete visual order is intact.
-const selectNeighborAfterDelete = (deletedUrls: Set<string>) => {
-  // dirs-then-files matches the listing's render order.
-  const visible = [...items.value.dirs, ...items.value.files];
-  const firstDeletedPos = visible.findIndex((it) => deletedUrls.has(it.url));
-  const remaining = visible.filter((it) => !deletedUrls.has(it.url));
-  fileStore.multiple = false;
-  if (remaining.length === 0) {
-    // Deleted the whole folder's worth of items — nothing left to select.
-    fileStore.selected = [];
-    return;
-  }
-  // The item that slides up into the first deleted slot (or the last
-  // remaining item if the deletion was at the end of the list).
-  const pos = firstDeletedPos === -1 ? 0 : firstDeletedPos;
-  const neighbor = remaining[Math.min(pos, remaining.length - 1)];
-  // Immediate re-selection — `index` is the same key space the rows bind
-  // to, so the selection ring + a follow-up keyboard delete both work now.
-  fileStore.selected = [neighbor.index];
-  // Survive the eventual reload: performDelete sets reload=true, and
-  // Files.vue re-resolves queued preselect paths into the selection.
-  if (neighbor.path) fileStore.setPreselect(neighbor.path);
-};
-
-// Undo = restore the just-trashed entries by id. A real API round-trip (the
-// delete already happened), so it works even after navigating away.
-const undoRestore = async (ids: string[]) => {
-  try {
-    await Promise.all(ids.map((id) => trashApi.restore(id)));
-  } catch (e) {
-    if (e instanceof Error) $showError(e);
-  } finally {
-    fileStore.reload = true;
-  }
-};
-
-const startUndoDelete = async (
-  items: { url: string; name: string }[],
-  permanent: boolean
-) => {
-  // Advance the selection to a neighbor before the items vanish (RC-10).
-  selectNeighborAfterDelete(new Set(items.map((i) => i.url)));
-
-  if (permanent) {
-    try {
-      await Promise.all(items.map((i) => api.remove(i.url, true)));
-    } catch (e) {
-      if (e instanceof Error) $showError(e);
-    } finally {
-      fileStore.reload = true;
-    }
-    return;
-  }
-
-  // Move to trash NOW (instant same-volume rename server-side), keep the ids
-  // for the undo toast. Partial failures: whatever made it into the trash is
-  // undoable; the error for the rest surfaces via the toast.
-  let trashIds: string[] = [];
-  try {
-    const results = await Promise.all(items.map((i) => api.remove(i.url)));
-    trashIds = results
-      .filter((r): r is { trashId: string } => !!r?.trashId)
-      .map((r) => r.trashId);
-  } catch (e) {
-    if (e instanceof Error) $showError(e);
-  } finally {
-    fileStore.reload = true;
-  }
-  if (trashIds.length === 0) return;
-
-  const message =
-    items.length === 1
-      ? `Moved “${items[0].name}” to Trash`
-      : `Moved ${items.length} items to Trash`;
-
-  const toastId = $toast(
-    {
-      component: UndoToast,
-      props: {
-        message,
-        onClick: () => {
-          $toast.dismiss(toastId);
-          void undoRestore(trashIds);
-        },
-      },
-    },
-    {
-      timeout: UNDO_WINDOW_MS,
-      closeOnClick: false,
-      icon: false,
-      // Dedicated class so the delete toast gets its own dark-orange skin +
-      // width clamp (see .Vue-Toastification__toast.toast--undo in styles.css),
-      // distinct from the neutral grey of generic toasts.
-      toastClassName: "toast--undo",
-    }
-  );
-};
-
-// Open the trash/permanent confirm for `items`. Shared by the prompt
-// intercept watcher (header button, pill, ctx menu, palette) and the
-// Delete-key shortcut, so every entry point gets identical wording.
-const openDeleteConfirm = (
-  items: { url: string; name: string }[],
-  permanent: boolean
-) => {
-  if (items.length === 0) return;
-  pendingConfirm.value = items;
-  pendingPermanent.value = permanent;
-  if (permanent) {
-    confirmTitle.value =
-      items.length === 1
-        ? `Permanently delete “${items[0].name}”?`
-        : `Permanently delete ${items.length} items?`;
-    confirmMessage.value = "This skips the Trash and cannot be undone.";
-  } else {
-    const it = items[0];
-    const labelHint = it.url.endsWith("/") ? "folder" : "file";
-    confirmTitle.value =
-      items.length === 1
-        ? `Move this ${labelHint} to the Trash?`
-        : `Move ${items.length} items to the Trash?`;
-    confirmMessage.value =
-      items.length === 1
-        ? `“${it.name}” can be restored from the Trash later.`
-        : "They can be restored from the Trash later.";
-  }
-  confirmOpen.value = true;
-};
-
-const onDeleteConfirm = () => {
-  const items = pendingConfirm.value;
-  const permanent = pendingPermanent.value;
-  confirmOpen.value = false;
-  pendingConfirm.value = [];
-  pendingPermanent.value = false;
-  if (items.length === 0) return;
-  void startUndoDelete(items, permanent);
-};
-
-const onDeleteCancel = () => {
-  confirmOpen.value = false;
-  pendingConfirm.value = [];
-  pendingPermanent.value = false;
-};
-
-// Build the {url, name}[] list for the current listing selection.
-// Shared by the confirm-dialog intercept watcher and the S4-5
-// skip-confirm shortcut path so both agree on what "the selection" is.
-const collectSelectedDeleteItems = (): { url: string; name: string }[] => {
-  const req = fileStore.req;
-  if (!req) return [];
-  return fileStore.selected
-    .map((idx) => req.items[idx])
-    .filter(Boolean)
-    .map((i) => ({ url: i.url, name: i.name }));
-};
-
-// ── Stage 8: Move / Copy / Share slide-overs ──────────────────────────
-// Same intercept pattern as delete: when one of these prompts fires from
-// the listing context, snapshot what we need, dismiss the prompt, and
-// open the slide-over panel. The legacy modals remain registered in
-// Prompts.vue only as a safety net for non-listing callers.
-const moveCopyOpen = ref(false);
-const moveCopyMode = ref<"move" | "copy">("move");
-// Dual-pane: pane B opens the move/copy picker for ITS selection by passing an
-// `override` on the prompt. Captured here (before closeHovers clears the prompt)
-// and handed to MoveCopyPanel; null for pane A, which reads fileStore as before.
-const moveCopyOverride = ref<{
-  items: {
-    url: string;
-    name: string;
-    isDir: boolean;
-    size: number;
-    modified: string;
-  }[];
-  sourceUrl: string;
-} | null>(null);
-const shareOpen = ref(false);
-const extractOpen = ref(false);
-// v1.3 S4-2: BulkRenamePanel state lives on `bulkRename` (composable
-// declared up top with the other singleton composables) so the
-// command palette can flip it without prop drilling. Local helpers
-// are just thin wrappers that match the SlideOver's cancel/done
-// emit shape.
-
-const closeMoveCopy = () => {
-  moveCopyOpen.value = false;
-  moveCopyOverride.value = null;
-};
-const closeShare = () => {
-  shareOpen.value = false;
-};
-const closeExtract = () => {
-  extractOpen.value = false;
-};
-
-// True when ANY of the slide-over panels is open. Drives the pill-hide
-// (so the bottom pill doesn't overlap a panel) and the one-at-a-time
-// enforcement below.
-const anyPanelOpen = computed(
-  () =>
-    moveCopyOpen.value ||
-    shareOpen.value ||
-    extractOpen.value ||
-    bulkRename.isOpen.value
-);
-
-// Only one slide-over may be open at a time. Each open-path calls this
-// first so opening (say) Rename dismisses an already-open Copy panel
-// instead of stacking them.
-const closeAllPanels = () => {
-  moveCopyOpen.value = false;
-  shareOpen.value = false;
-  extractOpen.value = false;
-  bulkRename.close();
-};
-
-// BulkRename is opened from outside FileListing (pill button, command
-// palette, row context menu) via the composable singleton — so close the
-// sibling panels reactively whenever it opens.
-watch(
-  () => bulkRename.isOpen.value,
-  (open) => {
-    if (open) {
-      moveCopyOpen.value = false;
-      shareOpen.value = false;
-      extractOpen.value = false;
-    }
-  }
-);
-
-watch(
-  () => layoutStore.currentPromptName,
-  (name) => {
-    if (name === "move" || name === "copy") {
-      // Pane B passes its own items via `props.override`; capture it BEFORE
-      // closeHovers clears the prompt. With an override we skip the pane-A
-      // fileStore gate (pane B's selection lives in its own store).
-      const override = layoutStore.currentPrompt?.props?.override ?? null;
-      if (!override && (!fileStore.isListing || fileStore.selectedCount === 0))
-        return;
-      moveCopyMode.value = name;
-      moveCopyOverride.value = override;
-      layoutStore.closeHovers();
-      closeAllPanels();
-      moveCopyOpen.value = true;
-      return;
-    }
-    if (name === "share") {
-      // Share targets a single item — either the file being viewed, or the
-      // sole selected item in the listing. If the listing has 0 or 2+
-      // selected, do nothing (legacy modal would have noop'd too).
-      const singleListingSelection =
-        fileStore.isListing && fileStore.selectedCount === 1;
-      const fileView = !fileStore.isListing;
-      if (!singleListingSelection && !fileView) return;
-      layoutStore.closeHovers();
-      closeAllPanels();
-      shareOpen.value = true;
-      return;
-    }
-    if (name === "extract") {
-      // Extract targets one OR MORE selected archives in the current listing
-      // (each extracts into its own subfolder). Mirror the gate from
-      // `headerButtons.extract` so a stray `layoutStore.showHover("extract")`
-      // from a stale code path can't open the panel with no valid source:
-      // every selected item must be extractable.
-      if (!unzipEnabled) return;
-      const req = fileStore.req;
-      if (!fileStore.isListing || fileStore.selectedCount < 1 || !req) return;
-      const allArchives = fileStore.selected.every((i) =>
-        isExtractable(req.items[i]?.name ?? "")
-      );
-      if (!allArchives) return;
-      layoutStore.closeHovers();
-      closeAllPanels();
-      extractOpen.value = true;
-      return;
-    }
-  }
-);
-
-watch(
-  () => layoutStore.currentPromptName,
-  (name) => {
-    if (name !== "delete") return;
-    // Only intercept when we have a listing-level selection; the legacy
-    // modal still handles file-editor deletes (a different code path).
-    if (!fileStore.isListing || fileStore.selectedCount === 0) return;
-
-    const req = fileStore.req;
-    if (!req) return;
-    const items = collectSelectedDeleteItems();
-    if (items.length === 0) return;
-
-    // Dismiss the prompt so the legacy modal doesn't render alongside ours
-    layoutStore.closeHovers();
-
-    openDeleteConfirm(items, false);
-  }
-);
+// ── Stage 8: Move / Copy / Share / Extract slide-overs ────────────────
+// See composables/listing/useListingPanels (prompt intercepts + the
+// one-panel-at-a-time rule).
+const {
+  moveCopyOpen,
+  moveCopyMode,
+  moveCopyOverride,
+  shareOpen,
+  extractOpen,
+  closeMoveCopy,
+  closeShare,
+  closeExtract,
+  anyPanelOpen,
+} = useListingPanels({ bulkRename });
 
 const clearSelection = () => {
   fileStore.selected = [];
@@ -3567,8 +2719,16 @@ const hideSectionMore = () => {
 // items gated off by permissions — TS narrows the result back to the
 // non-null MenuItem[] via the explicit return type.
 const sectionMoreItems = computed<MenuItem[]>(() => {
-  const canCreate = !!authStore.user?.perm.create;
+  const canCreate = !!authStore.user?.perm.create && !savedSearch.value;
   const items: (MenuItem | null)[] = [
+    // Phones: the header has no room for the Upload button.
+    headerButtons.value.upload && width.value < 768
+      ? {
+          label: t("buttons.upload"),
+          icon: "upload",
+          action: uploadFunc,
+        }
+      : null,
     canCreate
       ? {
           label: t("sidebar.newFolder"),
@@ -3583,11 +2743,28 @@ const sectionMoreItems = computed<MenuItem[]>(() => {
           action: () => layoutStore.showHover("newFile"),
         }
       : null,
+    splitAvailable.value
+      ? {
+          label: splitActive.value ? "Close split view" : "Split view",
+          icon: "columns-2",
+          action: toggleSplit,
+        }
+      : null,
     // Rename the CURRENTLY VIEWED folder (not selected items).
     // Hidden at the storage root since you can't rename "/". Also hidden while
     // split: the inline rename input lives in the hero, which is swapped for the
     // compact header in split view, so there'd be nowhere to type (silent no-op).
-    canRenameCurrentFolder.value && !splitActive.value
+    savedSearch.value
+      ? { label: "Edit saved search…", icon: "pencil", action: editSavedSearch }
+      : null,
+    savedSearch.value
+      ? {
+          label: "Delete saved search",
+          icon: "trash-2",
+          action: deleteSavedSearch,
+        }
+      : null,
+    canRenameCurrentFolder.value && !splitActive.value && !savedSearch.value
       ? {
           label: "Rename folder",
           icon: "pencil",
@@ -3597,7 +2774,7 @@ const sectionMoreItems = computed<MenuItem[]>(() => {
     // Edit the sidebar Favorites alias for the CURRENT folder — only when it's
     // pinned (the title is meaningless otherwise). Sidebar-only; the real
     // folder is untouched.
-    currentFolderFavorited.value
+    currentFolderFavorited.value && !savedSearch.value
       ? {
           label: "Favorites display title…",
           icon: "star",
@@ -3757,266 +2934,6 @@ const {
     dragSelect.lasso.value === null,
 });
 
-const sortLabel = computed(() => {
-  const by = fileStore.req?.sorting.by ?? "name";
-  if (by === "name") return t("files.name");
-  if (by === "size") return t("files.size");
-  // "Modified" instead of "Last modified" — the longer string overflowed
-  // the header sort button at near-md widths once the chevron was removed.
-  if (by === "modified") return "Modified";
-  // v1.3 S3-5: extension sort label. "Type" is shorter than
-  // "Extension" and reads naturally in the cycle button at narrow
-  // widths without needing min-width adjustment.
-  if (by === "extension") return "Type";
-  return by;
-});
-
-// Human-readable sort direction, shown in the Sort button's tooltip and the
-// popover's Direction rows. Direction persists per-user via user.sorting.asc
-// (server-side), so it sticks across folders until changed. Changing it now
-// lives inside the consolidated Sort popover (see sortMenuItems) rather than a
-// separate toolbar toggle button.
-const sortDirLabel = computed(() =>
-  ascOrdered.value ? "Ascending" : "Descending"
-);
-
-// ── Multi-column sort popover (v1.3 S3-4) ───────────────────────────
-// Replaces the legacy cycle button (and the brief S3-5-extension
-// cycle extension). Click → ContextMenu with primary + secondary
-// criterion selection. Primary persists server-side via the existing
-// users.update flow; secondary persists client-side via
-// usePreferences and applies as an in-memory tiebreaker after fetch.
-
-const SORT_OPTIONS: Array<{ key: SortKey; label: string }> = [
-  { key: "name", label: t("files.name") },
-  { key: "size", label: t("files.size") },
-  { key: "modified", label: "Modified" },
-  { key: "extension", label: "Type" },
-];
-
-// ── View menu (v2.7.2 header declutter) ────────────────────────────
-// One popover replaces the 3-button layout switcher + the split toggle —
-// the cluster read as a crowd. Same anchoring + toggle-on-reclick
-// conventions as the Sort popover below; a check marks the active choice.
-const VIEW_OPTIONS = [
-  { key: "list", label: "List", icon: "list" },
-  { key: "mosaic", label: "Grid", icon: "layout-grid" },
-  { key: "mosaic gallery", label: "Gallery", icon: "image" },
-] as const;
-
-const viewMenuShow = ref(false);
-const viewMenuPos = ref({ x: 0, y: 0 });
-
-const viewModeIcon = computed(
-  () => VIEW_OPTIONS.find((o) => o.key === viewMode.value)?.icon ?? "list"
-);
-const viewModeLabel = computed(
-  () => VIEW_OPTIONS.find((o) => o.key === viewMode.value)?.label ?? "List"
-);
-
-const openViewMenu = (event: MouseEvent) => {
-  if (viewMenuShow.value) {
-    viewMenuShow.value = false;
-    return;
-  }
-  const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-  viewMenuPos.value = { x: rect.left, y: rect.bottom + 4 };
-  viewMenuShow.value = true;
-};
-
-const viewMenuItems = computed<MenuItem[]>(() => {
-  const items: MenuItem[] = [
-    { type: "header", label: "Layout" },
-    ...VIEW_OPTIONS.map((o) => ({
-      label: o.label,
-      icon: viewMode.value === o.key ? "check" : o.icon,
-      action: () => void setView(o.key),
-    })),
-  ];
-  if (splitAvailable.value) {
-    items.push(
-      { type: "separator" },
-      {
-        label: splitActive.value ? "Close split view" : "Split view",
-        icon: splitActive.value ? "check" : "columns-2",
-        action: () => toggleSplit(),
-      }
-    );
-  }
-  return items;
-});
-
-const sortMenuShow = ref(false);
-const sortMenuPos = ref<{ x: number; y: number }>({ x: 0, y: 0 });
-
-const openSortMenu = (event: MouseEvent) => {
-  // V3-C #7: clicking the trigger again closes an open menu (toggle) instead of
-  // forcing a click outside. `.stop` on the trigger hides this click from
-  // ContextMenu's outside-click listener, so we have to toggle explicitly.
-  if (sortMenuShow.value) {
-    sortMenuShow.value = false;
-    return;
-  }
-  const target = event.currentTarget as HTMLElement;
-  const rect = target.getBoundingClientRect();
-  // Anchor the popover to the bottom-left corner of the button so it
-  // reads as "belongs to the button." ContextMenu's positioner clamps
-  // to viewport, so right-edge overflow is auto-handled.
-  sortMenuPos.value = { x: rect.left, y: rect.bottom + 4 };
-  sortMenuShow.value = true;
-};
-
-/** Read the saved secondary criterion (if any). Stored in prefs as a
- *  SortCriterion or null. */
-const secondarySort = computed<SortCriterion | null>(() =>
-  prefs.get<SortCriterion | null>("sort.secondary", null)
-);
-
-/** Apply the user's choice to the PRIMARY axis. Same flow as before:
- *  PUT to user.sorting + trigger a reload. */
-const setPrimarySort = (by: SortKey, asc: boolean) => {
-  sortMenuShow.value = false;
-  void sortRaw(by, asc);
-};
-
-/** Update the SECONDARY axis. Stored in prefs; no server round-trip;
- *  no reload — the items computed re-applies the tiebreaker reactively. */
-const setSecondarySort = (criterion: SortCriterion | null) => {
-  sortMenuShow.value = false;
-  void prefs.set("sort.secondary", criterion);
-};
-
-/** Build the ContextMenu items array — the single consolidated Sort popover
- *  (field + direction + secondary, replacing the old two-button pair). Layout:
- *
- *    PRIMARY                ← header
- *    Name           [check] ← active field is checked
- *    Size
- *    Modified
- *    Type
- *    ────────────           ← separator
- *    DIRECTION              ← header
- *    Ascending      [check] ← active direction is checked
- *    Descending
- *    ────────────           ← separator
- *    THEN BY                ← header
- *    None           [check]
- *    Name           [arrow] ← secondary shows its own direction arrow
- *    Size
- *    Modified
- *    Type
- *
- * Picking a primary field keeps the current direction; the Direction rows
- * set it explicitly. Picking an inactive secondary sets it to ascending;
- * re-picking it flips direction. "None" clears the secondary. */
-const sortMenuItems = computed<MenuItem[]>(() => {
-  const primaryBy = (fileStore.req?.sorting.by ?? "name") as SortKey;
-  const primaryAsc = fileStore.req?.sorting.asc ?? false;
-  const sec = secondarySort.value;
-
-  const items: MenuItem[] = [
-    { type: "header", label: "Primary" },
-    ...SORT_OPTIONS.map((opt) => ({
-      label: opt.label,
-      // A check marks the active field. Picking a field keeps the current
-      // direction; direction is set in the Direction section below.
-      icon: primaryBy === opt.key ? "check" : undefined,
-      action: () => {
-        setPrimarySort(opt.key, primaryAsc);
-      },
-    })),
-    { type: "separator" },
-    { type: "header", label: "Direction" },
-    {
-      label: "Ascending",
-      icon: primaryAsc ? "check" : undefined,
-      action: () => setPrimarySort(primaryBy, true),
-    },
-    {
-      label: "Descending",
-      icon: !primaryAsc ? "check" : undefined,
-      action: () => setPrimarySort(primaryBy, false),
-    },
-    { type: "separator" },
-    { type: "header", label: "Then by" },
-    {
-      label: "None",
-      icon: sec === null ? "check" : undefined,
-      action: () => setSecondarySort(null),
-    },
-    ...SORT_OPTIONS.map((opt) => ({
-      // Disable picking the same key for primary + secondary — that
-      // would be a no-op tiebreaker (every primary tie also ties on
-      // the same key). Greyed out so the rule is visible.
-      label: opt.label,
-      disabled: opt.key === primaryBy,
-      icon:
-        sec?.by === opt.key ? (sec.asc ? "arrow-up" : "arrow-down") : undefined,
-      action: () => {
-        const nextAsc = sec?.by === opt.key ? !sec.asc : true;
-        setSecondarySort({ by: opt.key, asc: nextAsc });
-      },
-    })),
-  ];
-  return items;
-});
-
-/** Pure sort dispatcher — used by the popover. The legacy `sort()`
- *  function still exists below (called by column-header clicks) and
- *  reuses this codepath internally so the persistence story is
- *  centralized. */
-const sortRaw = async (by: SortKey, asc: boolean) => {
-  // Optimistic + client-authoritative: update the in-memory sorting NOW so the
-  // listing and the sort icons re-order this frame (the `items` computed sorts
-  // client-side). Then persist to the server so the choice sticks on the next
-  // fresh load. No forced reload — the client already shows the new order, and
-  // relying on a silent background reload to re-sort was the source of the
-  // "sort button does nothing" bug.
-  const prev = fileStore.req?.sorting;
-  if (fileStore.req) fileStore.req.sorting = { by, asc };
-  try {
-    if (authStore.user?.id) {
-      await users.update({ id: authStore.user?.id, sorting: { by, asc } }, [
-        "sorting",
-      ]);
-    }
-    // Race guard: a silent background refresh (transfer/upload/tag tick) that
-    // landed WHILE the PUT was in flight calls updateRequest(), which swaps in
-    // the server's PRE-update sorting and snaps the list back. The PUT has now
-    // committed our value server-side, so if the current sorting is still that
-    // stale pre-change value, re-assert ours locally (no reload) to win the
-    // race. If it's a *different* value, the user picked another sort in the
-    // meantime — leave their newer choice alone.
-    const cur = fileStore.req?.sorting;
-    if (
-      fileStore.req &&
-      cur &&
-      prev &&
-      cur.by === prev.by &&
-      cur.asc === prev.asc &&
-      (cur.by !== by || cur.asc !== asc)
-    ) {
-      fileStore.req.sorting = { by, asc };
-    }
-  } catch (e: any) {
-    // Roll the optimistic order back so the view doesn't show a sort the
-    // server never accepted.
-    if (fileStore.req && prev) fileStore.req.sorting = prev;
-    $showError(e);
-  }
-};
-
-const uploadFunc = () => {
-  if (
-    typeof window.DataTransferItem !== "undefined" &&
-    typeof DataTransferItem.prototype.webkitGetAsEntry !== "undefined"
-  ) {
-    layoutStore.showHover("upload");
-  } else {
-    document.getElementById("upload-input")?.click();
-  }
-};
-
 const setItemWeight = () => {
   // CH-1: legacy hook from the old showLimit windowing. Now it just
   // re-measures the grid (columns + tile height). Kept (rather than ripped
@@ -4077,412 +2994,117 @@ const revealPreviousItem = () => {
   return true;
 };
 
-// ── S4-1 context menu dispatch ──────────────────────────────────────
-// Single entry point invoked by `#listing`'s @contextmenu. We decide
-// which menu (row vs background) based on whether the event target sits
-// inside an `.item` element. Both menus reuse the same `<context-menu>`
-// instance — we just hand it a different `:items` array.
-//
-// Row context: each ListingItem's own @contextmenu has already fired
-// FIRST (events bubble inside-out) and adopted/replaced the selection
-// per the locked spec (right-click on unselected = select that row;
-// right-click on already-selected = preserve multi). All we do here
-// is open the menu with the current selection-derived items.
-//
-// Background context: emit a different items array (New folder, etc.).
-const contextMenuMode = ref<"row" | "background">("row");
-
-const onListingContextMenu = (event: MouseEvent) => {
-  // macOS synthesizes a `contextmenu` event from ctrl+left-click. Treat that
-  // as a (multi-)select modifier, NOT a right-click: suppress both the custom
-  // and the native menu so ctrl+drag can lasso and ctrl+click just toggles
-  // selection (matching cmd+click) instead of popping a menu on first click.
-  if (event.ctrlKey) {
-    event.preventDefault();
-    return;
-  }
-  event.preventDefault();
-  const target = event.target as HTMLElement | null;
-  // Treat `.item.header` (the column-header row) as background — it
-  // shares the `.item` class for layout grid reasons but isn't a
-  // selectable file row. Without this, right-clicking the header
-  // would put us in "row" mode with an empty selection and the menu
-  // would open with no items.
-  const itemEl = target?.closest?.(".item") as HTMLElement | null;
-  const insideRealItem = itemEl != null && !itemEl.classList.contains("header");
-  contextMenuMode.value = insideRealItem ? "row" : "background";
-  isContextMenuVisible.value = true;
-  contextMenuPos.value = {
-    x: event.clientX + 8,
-    y: event.clientY + Math.floor(window.scrollY),
-  };
-};
-
-const hideContextMenu = () => {
-  isContextMenuVisible.value = false;
-};
-
-// ── S4-1 row context menu items ─────────────────────────────────────
-// Computed `MenuItem[]` for right-clicks landing on a row. Reuses
-// `headerButtons` for the permission/selection-size/file-type gating
-// the bulk pill already does, then adds the S4-1 additions (Open,
-// Tag, Copy path). Items that don't pass their gate aren't emitted at
-// all — the ContextMenu primitive handles separators between groups
-// even when leading items disappear.
-//
-// `Open` is single-selection only (multi-open opens N tabs which we
-// don't want — would also race the route guard). `Rename` is single
-// too (bulk rename is S4-2). `Move` / `Copy` / `Delete` / `Download`
-// work on the full selection. `Extract` is single .zip only (gated
-// inside headerButtons.extract). `Share` is single-only too.
-const rowMenuItems = computed<MenuItem[]>(() => {
-  const sel = fileStore.selectedCount;
-  if (sel === 0) return []; // shouldn't open the menu with no selection
-  const items: MenuItem[] = [];
-  const hb = headerButtons.value;
-  const singleItem =
-    sel === 1 ? (fileStore.req?.items[fileStore.selected[0]] ?? null) : null;
-
-  // ── Open / Tag / Copy path (single-selection actions) ────────────
-  if (singleItem) {
-    items.push({
-      label: singleItem.isDir ? "Open folder" : "Open",
-      icon: "external-link",
-      action: () => {
-        hideContextMenu();
-        if (singleItem) void router.push({ path: singleItem.url });
+// ── Right-click menus ────────────────────────────────────────────────
+// One <context-menu> serves both right-click on a row (the selection; each
+// row's own @contextmenu has already adopted or kept the selection) and on
+// empty space (the folder). Menu contents: utils/listingMenus; state:
+// composables/listing/useListingContextMenu.
+const {
+  isContextMenuVisible,
+  contextMenuPos,
+  onListingContextMenu,
+  hideContextMenu,
+  closingFirst,
+  contextMenuItems,
+} = useListingContextMenu({
+  rowItems: () =>
+    buildRowMenu(
+      {
+        selectedCount: fileStore.selectedCount,
+        singleItem:
+          fileStore.selectedCount === 1
+            ? (fileStore.req?.items[fileStore.selected[0]] ?? null)
+            : null,
+        gates: {
+          share: !!headerButtons.value.share,
+          extract: !!headerButtons.value.extract,
+          move: !!headerButtons.value.move,
+          copy: !!headerButtons.value.copy,
+          rename: !!headerButtons.value.rename,
+          download: !!headerButtons.value.download,
+          delete: !!headerButtons.value.delete,
+        },
+        perms: {
+          rename: !!authStore.user?.perm.rename,
+          modify: !!authStore.user?.perm.modify,
+        },
+        split: { active: splitActive.value, available: splitAvailable.value },
+        isFavorited: (url) => favoritesComposable.isFavorited(url),
+        clipboardHasItems: clipboardStore.items.length > 0,
+        bulkAudioCount: bulkAudioCount.value,
+        canBulkEditTags: canBulkEditTags.value,
+        videos: selectedVideos(),
+        audioCount: selectedAudio().length,
+        t,
       },
-    });
-  }
-  // Open a folder in a SECOND pane (dual-pane). Single-pane only — once split is
-  // already on, the cross-pane "Move/Copy to other pane" actions cover the rest.
-  if (singleItem?.isDir && !splitActive.value && splitAvailable.value) {
-    const dirUrl = singleItem.url;
-    items.push({
-      label: "Open in new pane",
-      icon: "columns-2",
-      action: () => {
-        hideContextMenu();
-        panes.openSplit(route.path.replace(/\/?$/, "/"));
-        void panes.navigateB(dirUrl);
+      rowMenuActions
+    ),
+  backgroundItems: () =>
+    buildBackgroundMenu(
+      {
+        canCreate: !!authStore.user?.perm.create && !savedSearch.value,
+        clipboardHasItems: clipboardStore.items.length > 0,
+        audioCount: folderAudio.value.length,
+        imageCount: folderImages.value.length,
+        mapEnabled,
+        isAdmin: !!authStore.user?.perm.admin,
+        t,
       },
-    });
-  }
-  if (singleItem) {
-    items.push({
-      label: "Tag…",
-      icon: "tag",
-      action: () => {
-        hideContextMenu();
-        // Route through the bulk tag sheet (mounted at this component's top
-        // level, always available) instead of `tagPicker` — that one lives
-        // INSIDE InfoPane behind `v-if="item"`, so it silently no-ops when the
-        // details rail is collapsed or has no item. A single-path array gives
-        // the same single-file tag UX.
-        bulkTagPicker.open([singleItem.url]);
-      },
-    });
-  }
-  // Favorites display title — only for a folder that's currently pinned, since
-  // the title only shows in the sidebar Favorites section. Sets a sidebar-only
-  // alias; never renames the real folder.
-  if (
-    singleItem &&
-    singleItem.isDir &&
-    favoritesComposable.isFavorited(singleItem.url)
-  ) {
-    const favPath = singleItem.url;
-    items.push({
-      label: "Favorites display title…",
-      icon: "star",
-      action: () => {
-        hideContextMenu();
-        favTitleDialog.open(favPath);
-      },
-    });
-  }
-
-  // ── Share / Extract (single-only, gated by perms + file type) ────
-  if (hb.share) {
-    items.push({
-      label: t("buttons.share"),
-      icon: "share",
-      action: () => {
-        hideContextMenu();
-        layoutStore.showHover("share");
-      },
-    });
-  }
-  if (hb.extract) {
-    items.push({
-      label: t("buttons.unzip"),
-      icon: "package-open",
-      action: () => {
-        hideContextMenu();
-        layoutStore.showHover("extract");
-      },
-    });
-  }
-  // Edit audio tags (1.6.0) — single MP3 / FLAC file, requires modify perm.
-  if (
-    singleItem &&
-    isAudioTaggable(singleItem.name) &&
-    authStore.user?.perm.modify
-  ) {
-    items.push({
-      label: "Edit tags…",
-      icon: "music",
-      action: () => {
-        hideContextMenu();
-        layoutStore.showHover("audio-tags");
-      },
-    });
-  } else if (canBulkEditTags.value) {
-    // Batch variant — multiple audio files in the selection. The editor opens
-    // blank and applies only the fields the user changes to all of them.
-    items.push({
-      label: `Edit tags on ${bulkAudioCount.value} files…`,
-      icon: "music",
-      action: () => {
-        hideContextMenu();
-        layoutStore.showHover("audio-tags");
-      },
-    });
-  }
-
-  // ── Clipboard: Cut / Copy / Paste into folder (2.4.0 Stage 1) ────
-  // Same gates as the Move/Copy pickers (cut pastes as a MOVE → perm.rename;
-  // copy pastes as a COPY → perm.create). "Paste into folder" appears on a
-  // single selected folder when the clipboard is armed — pasting INTO it
-  // without navigating first.
-  if (items.length > 0) items.push({ type: "separator" });
-  if (hb.move) {
-    items.push({
-      label: sel === 1 ? "Cut" : `Cut ${sel} items`,
-      icon: "scissors",
-      kbd: "⌘X",
-      action: () => {
-        hideContextMenu();
-        clipboardCapture("cut");
-      },
-    });
-  }
-  if (hb.copy) {
-    items.push({
-      label: sel === 1 ? "Copy" : `Copy ${sel} items`,
-      icon: "copy",
-      kbd: "⌘C",
-      action: () => {
-        hideContextMenu();
-        clipboardCapture("copy");
-      },
-    });
-  }
-  if (singleItem?.isDir && clipboardStore.items.length > 0) {
-    const folderUrl = singleItem.url;
-    items.push({
-      label: "Paste into folder",
-      icon: "clipboard",
-      action: () => {
-        hideContextMenu();
-        void paste(folderUrl);
-      },
-    });
-  }
-
-  // ── Rename / Move to / Copy to / Copy path / Download (varies) ───
-  // (ContextMenu renders every separator literally, so don't stack one on an
-  // empty or already-separated tail — e.g. a read-only user's menu.)
-  if (items.length > 0 && items[items.length - 1].type !== "separator") {
-    items.push({ type: "separator" });
-  }
-  // Single-selection rename → existing inline rename flow.
-  // Multi-selection rename → S4-2 BulkRenamePanel (different code path,
-  // entirely different UX). Permission gate is the same (perm.rename).
-  if (hb.rename) {
-    items.push({
-      label: t("buttons.rename"),
-      icon: "pencil",
-      action: () => {
-        hideContextMenu();
-        layoutStore.showHover("rename");
-      },
-    });
-  } else if (authStore.user?.perm.rename && sel > 1) {
-    items.push({
-      label: `Bulk rename ${sel} items…`,
-      icon: "pencil",
-      action: () => {
-        hideContextMenu();
-        bulkRename.open();
-      },
-    });
-  }
-  // "… to…" labels = the destination-picker slide-overs, distinct from the
-  // clipboard Cut/Copy entries above (Stage 1) which act via paste.
-  if (hb.move) {
-    items.push({
-      // Folder-aware single-item label so a folder reads "Move folder to…",
-      // not "Move file to…". Multi-select uses the neutral "N items" wording.
-      label:
-        sel === 1
-          ? singleItem?.isDir
-            ? "Move folder to…"
-            : "Move file to…"
-          : `Move ${sel} items to…`,
-      icon: "forward",
-      action: () => {
-        hideContextMenu();
-        layoutStore.showHover("move");
-      },
-    });
-  }
-  if (hb.copy) {
-    items.push({
-      label:
-        sel === 1
-          ? singleItem?.isDir
-            ? "Copy folder to…"
-            : "Copy file to…"
-          : `Copy ${sel} items to…`,
-      icon: "copy-plus",
-      action: () => {
-        hideContextMenu();
-        layoutStore.showHover("copy");
-      },
-    });
-  }
-  if (singleItem) {
-    items.push({
-      label: "Copy path",
-      icon: "link",
-      kbd: "⌘⇧C",
-      action: () => {
-        hideContextMenu();
-        void copyItemPath(singleItem);
-      },
-    });
-  }
-  if (hb.download) {
-    items.push({
-      label:
-        sel === 1
-          ? t("buttons.download")
-          : `${t("buttons.download")} ${sel} items`,
-      icon: "download",
-      action: () => {
-        hideContextMenu();
-        download();
-      },
-    });
-  }
-
-  // ── Delete (destructive — visual separation + red tint) ──────────
-  if (hb.delete) {
-    items.push({ type: "separator" });
-    items.push({
-      label: sel === 1 ? t("buttons.delete") : `Delete ${sel} items`,
-      icon: "trash-2",
-      destructive: true,
-      kbd: "Del",
-      action: () => {
-        hideContextMenu();
-        layoutStore.showHover("delete");
-      },
-    });
-  }
-
-  return items;
+      backgroundMenuActions
+    ),
 });
 
-// ── S4-1 background context menu items ──────────────────────────────
-// Shown when right-click lands on empty listing space (gaps between
-// rows, the area below the last row, the area beneath the
-// folder-file divider). Distinct intent from the row menu — these are
-// "act on the current folder" not "act on a selection."
-const backgroundMenuItems = computed<MenuItem[]>(() => {
-  const items: MenuItem[] = [];
-  const canCreate = !!authStore.user?.perm.create;
+const rowMenuActions = closingFirst({
+  open: (url: string) => void router.push({ path: url }),
+  openInNewPane: (url: string) => {
+    panes.openSplit(route.path.replace(/\/?$/, "/"));
+    void panes.navigateB(url);
+  },
+  // The bulk tag sheet is mounted at this component's top level, so it works
+  // even when the details rail (which hosts the single-file picker) is closed.
+  tag: (url: string) => bulkTagPicker.open([url]),
+  editFavoriteTitle: (url: string) => favTitleDialog.open(url),
+  prompt: (name: string) => layoutStore.showHover(name),
+  cut: () => clipboardCapture("cut"),
+  copy: () => clipboardCapture("copy"),
+  pasteInto: (url: string) => void paste(url),
+  bulkRename: () => bulkRename.open(),
+  copyPath: (item: ResourceItem) => void copyItemPath(item),
+  download: () => download(),
+  playAudio: () => playSelectedAudio(),
+  queueAudio: () => player.enqueue(selectedAudio()),
+  playFolder: (url: string) => void playFolderAt(url),
+  slideshowFrom: (item: ResourceItem) => startSlideshow(item),
+  setWatched: (watched: boolean) =>
+    videoProgress.setWatched(selectedVideoPaths(), watched),
+});
 
-  if (canCreate) {
-    items.push({
-      label: "New folder",
-      icon: "folder-plus",
-      action: () => {
-        hideContextMenu();
-        layoutStore.showHover("newDir");
-      },
-    });
-    items.push({
-      label: "New file",
-      icon: "file-plus",
-      action: () => {
-        hideContextMenu();
-        layoutStore.showHover("newFile");
-      },
-    });
-    items.push({
-      label: t("buttons.upload"),
-      icon: "upload",
-      action: () => {
-        hideContextMenu();
-        uploadFunc();
-      },
-    });
-  }
-
-  // Paste only when the clipboard store has cut/copy contents (placed by
-  // ⌘X / ⌘C or the row menu's Cut / Copy). The `paste()` helper handles
-  // conflict resolution + clipboard reset for cut.
-  if (clipboardStore.items.length > 0) {
-    items.push({
-      label: "Paste",
-      icon: "clipboard",
-      kbd: "⌘V",
-      action: () => {
-        hideContextMenu();
-        void paste();
-      },
-    });
-  }
-
-  if (items.length > 0) items.push({ type: "separator" });
-
-  // "Sort by…" hops to the existing sort popover. The submenu support
-  // ContextMenu doesn't currently have means we re-anchor the sort
-  // menu where the context menu opened (close-enough), so the user
-  // sees a continuous popover flow rather than a sudden teleport.
-  items.push({
-    label: "Sort by…",
-    icon: "arrow-down-narrow-wide",
-    action: () => {
-      const { x, y } = contextMenuPos.value;
-      hideContextMenu();
-      sortMenuPos.value = { x, y };
-      sortMenuShow.value = true;
-    },
-  });
-
-  items.push({
-    label: "Refresh",
-    icon: "rotate-ccw",
-    kbd: "/",
-    action: () => {
-      hideContextMenu();
+const backgroundMenuActions = {
+  ...closingFirst({
+    playAll: () => player.playTracks(folderAudio.value),
+    slideshow: () => startSlideshow(),
+    photoMap: () =>
+      photoMap.open(folderImages.value, fileStore.req?.name || "My files"),
+    photoMapSetup: () =>
+      $showSuccess(
+        "The photo map is off. Start vitrine with --mapTiles=osm for OpenStreetMap's tiles, or a self-hosted tile URL."
+      ),
+    prompt: (name: string) => layoutStore.showHover(name),
+    upload: () => uploadFunc(),
+    paste: () => void paste(),
+    refresh: () => {
       fileStore.reload = true;
     },
-  });
-
-  return items;
-});
-
-/** Active items array passed to the shared `<context-menu>` instance.
- *  Switches on `contextMenuMode`, set by `onListingContextMenu`. */
-const contextMenuItems = computed<MenuItem[]>(() =>
-  contextMenuMode.value === "row"
-    ? rowMenuItems.value
-    : backgroundMenuItems.value
-);
+  }),
+  // Re-anchors the Sort popover where the context menu opened, so the flow
+  // reads as one continuous popover (ContextMenu has no submenus).
+  sortHere: () => {
+    const { x, y } = contextMenuPos.value;
+    hideContextMenu();
+    sortMenuPos.value = { x, y };
+    sortMenuShow.value = true;
+  },
+};
 
 /** Copy the given item's path to the system clipboard. Mirrors the
  *  InfoPane copy-path behavior (toast on success, silent on total
@@ -4565,10 +3187,10 @@ const handleEmptyAreaClick = (e: MouseEvent) => {
    primary pane lights it up identically. Split-only (the flag is gated on
    `splitActive`), so single-pane drag never shows this. */
 .scroll-section--drop {
-  outline: 2px dashed var(--color-accent, #6e72d9);
+  outline: 2px dashed var(--color-accent);
   outline-offset: -4px;
-  border-radius: 8px;
-  background: var(--color-accent-soft, rgba(110, 114, 217, 0.06));
+  border-radius: var(--radius-md);
+  background: var(--color-accent-soft);
 }
 
 #listing.listing--virtual {
@@ -4635,14 +3257,14 @@ const handleEmptyAreaClick = (e: MouseEvent) => {
   margin-top: 8px;
   width: 34px;
   height: 34px;
-  border-radius: var(--radius-full, 9999px);
+  border-radius: var(--radius-full);
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--color-surface, #fff);
-  color: var(--color-accent, #6e72d9);
-  border: 1px solid var(--color-line, #ececec);
-  box-shadow: var(--shadow-md, 0 4px 6px -1px rgba(0, 0, 0, 0.1));
+  background: var(--color-surface);
+  color: var(--color-accent-ink);
+  border: 1px solid var(--color-line);
+  box-shadow: var(--shadow-1);
 }
 
 .ptr-indicator__spin--active {
@@ -4673,9 +3295,9 @@ const handleEmptyAreaClick = (e: MouseEvent) => {
   position: fixed;
   z-index: 900;
   pointer-events: none;
-  border: 1px solid var(--color-accent, #6e72d9);
-  background: var(--color-accent-soft, rgba(110, 114, 217, 0.12));
-  border-radius: 2px;
+  border: 1px solid var(--color-accent);
+  background: var(--color-accent-soft);
+  border-radius: var(--radius-xs);
 }
 
 /* ── Mobile selection toolbar (#file-selection) ───────────────────────
@@ -4693,8 +3315,8 @@ const handleEmptyAreaClick = (e: MouseEvent) => {
   align-items: center;
   gap: 4px;
   padding: 8px 12px;
-  background: var(--color-surface, #fff);
-  border-bottom: 1px solid var(--color-line, #ececec);
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-line);
   min-height: 44px;
 }
 
@@ -4702,7 +3324,7 @@ const handleEmptyAreaClick = (e: MouseEvent) => {
   flex: 1;
   font-size: 13px;
   font-weight: 500;
-  color: var(--color-ink-2, #52525b);
+  color: var(--color-ink-2);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -4720,9 +3342,9 @@ const handleEmptyAreaClick = (e: MouseEvent) => {
   height: 36px;
   padding: 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: transparent;
-  color: var(--color-ink-2, #52525b);
+  color: var(--color-ink-2);
   cursor: pointer;
   flex-shrink: 0;
   transition:
@@ -4731,12 +3353,12 @@ const handleEmptyAreaClick = (e: MouseEvent) => {
 }
 #file-selection :deep(.action:hover),
 #file-selection :deep(.action:focus-visible) {
-  background: var(--color-elevated, #f4f4f5);
-  color: var(--color-ink-1, #18181b);
+  background: var(--color-elevated);
+  color: var(--color-ink-1);
   outline: none;
 }
 #file-selection :deep(.action:focus-visible) {
-  box-shadow: 0 0 0 2px var(--color-accent-ring, rgba(110, 114, 217, 0.3));
+  box-shadow: var(--ring-selected);
 }
 /* The Action component renders a `<span>{{ label }}</span>` inside;
    in this mobile context we want icon-only tap targets, so hide the
@@ -4753,7 +3375,7 @@ const handleEmptyAreaClick = (e: MouseEvent) => {
 }
 html.dark #file-selection :deep(.action[title="Delete"]:hover),
 html.dark #file-selection :deep(.action[title="Delete"]:focus-visible) {
-  background: rgba(127, 29, 29, 0.25);
+  background: var(--status-danger-soft);
   color: var(--status-danger);
 }
 
@@ -4771,19 +3393,19 @@ html.dark #file-selection :deep(.action[title="Delete"]:focus-visible) {
   transition:
     background-color var(--dur-base) ease,
     box-shadow var(--dur-base) ease;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   margin: 0 4px;
 }
 .section-title--drop {
-  background: var(--color-accent-soft, rgba(110, 114, 217, 0.08));
-  box-shadow: inset 0 0 0 2px var(--color-accent, #6e72d9);
+  background: var(--color-accent-soft);
+  box-shadow: var(--ring-accent-inset);
 }
 /* Split-header parent spring-load target (#18): dragging a selection onto pane
    A's compact header navigates up a folder, mirroring the single-pane
    section-title drop affordance above. */
 .compare-head--drop {
-  background: var(--color-accent-soft, rgba(110, 114, 217, 0.08));
-  box-shadow: inset 0 0 0 2px var(--color-accent, #6e72d9);
+  background: var(--color-accent-soft);
+  box-shadow: var(--ring-accent-inset);
 }
 
 /* ── V2-J unified hero (title + control cluster) ─────────────────────────
@@ -4839,7 +3461,7 @@ html.dark #file-selection :deep(.action[title="Delete"]:focus-visible) {
   gap: 5px;
   height: 24px;
   padding: 0 10px;
-  border-radius: var(--radius-full, 9999px);
+  border-radius: var(--radius-full);
   border: 1px solid var(--color-line);
   background: transparent;
   color: var(--color-ink-2);
@@ -4887,19 +3509,26 @@ html.dark #file-selection :deep(.action[title="Delete"]:focus-visible) {
   min-width: 0;
   flex-shrink: 1;
 }
+.fb-hero__nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+  height: 30px;
+}
 .fb-hero__menu {
   width: 32px;
   height: 32px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   align-items: center;
   justify-content: center;
-  color: var(--color-ink-2, #52525b);
+  color: var(--color-ink-2);
   flex-shrink: 0;
   margin-left: -4px;
   transition: background-color var(--dur-base) ease;
 }
 .fb-hero__menu:hover {
-  background: var(--color-hover, rgba(24, 24, 27, 0.045));
+  background: var(--color-hover);
 }
 /* Loading placeholder for the hero's left column (before the listing resolves). */
 .fb-hero__title {
@@ -4920,6 +3549,7 @@ html.dark #file-selection :deep(.action[title="Delete"]:focus-visible) {
 .fb-hero__crumbs {
   display: flex;
   align-items: center;
+  min-height: 30px;
   gap: 4px;
   min-width: 0;
   width: 100%;
@@ -4928,15 +3558,69 @@ html.dark #file-selection :deep(.action[title="Delete"]:focus-visible) {
    is the hover tooltip. A leading middot separates it from the star. */
 .fb-hero__count {
   flex: none;
-  font-size: 12px;
-  color: var(--color-ink-3, #82828c);
+  font-size: var(--type-body);
+  color: var(--color-ink-3);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 .fb-hero__count::before {
   content: "·";
   margin: 0 6px 0 2px;
-  color: var(--color-ink-3, #82828c);
+  color: var(--color-ink-3);
+}
+/* Saved search (5.3; two lines in Phase 6, 4.6): name · count, then the
+   query and the folder it searches. */
+.saved-search-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.saved-search-head__line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.saved-search-head__icon {
+  flex: none;
+  color: var(--color-accent-ink);
+}
+.saved-search-head__name {
+  margin: 0;
+  font-size: var(--type-title);
+  line-height: var(--type-title-lh);
+  font-weight: 700;
+  color: var(--color-ink-1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.saved-search-head__sub {
+  padding-left: 24px;
+}
+.saved-search-head__query {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 360px;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--color-elevated);
+  border: 1px solid var(--color-line);
+  font-size: var(--type-small);
+  color: var(--color-ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.saved-search-head__in {
+  min-width: 0;
+  font-size: var(--type-small);
+  color: var(--color-ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 /* Inline rename input swaps in for the crumb row when renaming the folder. */
 .fb-hero__lead .folder-rename-input {
@@ -4980,8 +3664,8 @@ html.dark #file-selection :deep(.action[title="Delete"]:focus-visible) {
    edge they left the middle empty. The centre divider stays a static 1px line
    (ComparePane's border-left). Mirrors pane B's `.compare-pane--active`. */
 .fb-primary--active .compare-head {
-  background: var(--color-accent-soft, rgba(110, 114, 217, 0.06));
-  box-shadow: inset 0 -2px 0 0 var(--color-accent, #6e72d9);
+  background: var(--color-accent-soft);
+  box-shadow: var(--underline-accent);
 }
 
 .fb-breadcrumb-bar {
@@ -5004,9 +3688,9 @@ html.dark #file-selection :deep(.action[title="Delete"]:focus-visible) {
   min-width: 0;
   max-width: 100%;
   padding: 4px 10px;
-  border: 1px solid var(--color-line, #ececec);
-  border-radius: 8px;
-  background: var(--color-surface, #fff);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
 }
 
 /* Current-folder favorites star (v1.3 S3-2). Sits next to the current-folder
@@ -5020,9 +3704,9 @@ html.dark #file-selection :deep(.action[title="Delete"]:focus-visible) {
   height: 16px;
   padding: 0;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   background: transparent;
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
   cursor: pointer;
   transition:
     background-color 0.1s ease,
@@ -5030,12 +3714,12 @@ html.dark #file-selection :deep(.action[title="Delete"]:focus-visible) {
 }
 
 .current-fav-btn:hover {
-  background: var(--color-hover, rgba(24, 24, 27, 0.045));
-  color: var(--tag-color-amber-fg, #8a6a32);
+  background: var(--color-hover);
+  color: var(--tag-color-amber-fg);
 }
 
 .current-fav-btn:focus-visible {
-  outline: 2px solid var(--color-accent-ring, rgba(110, 114, 217, 0.3));
+  outline: 2px solid var(--color-accent-ring);
   outline-offset: 1px;
 }
 
@@ -5053,39 +3737,6 @@ html.dark #file-selection :deep(.action[title="Delete"]:focus-visible) {
   .current-fav-btn {
     transition: none;
   }
-}
-
-/* Primary CTA shown inside the empty-folder state. Same chrome as the
-   header Upload button so the action feels familiar. */
-.empty-cta {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 14px;
-  border-radius: 8px;
-  background: var(--accent-gradient);
-  border: 1px solid var(--color-accent, #6e72d9);
-  color: white;
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  transition:
-    background-color 0.1s ease,
-    border-color 0.1s ease,
-    box-shadow 0.1s ease;
-}
-
-.empty-cta:hover {
-  background: var(--accent-gradient-strong);
-  border-color: var(--color-accent-strong, #575cc7);
-  box-shadow: 0 4px 12px -4px rgba(110, 114, 217, 0.4);
-}
-
-.empty-cta:focus-visible {
-  outline: 2px solid var(--color-accent-ring, rgba(110, 114, 217, 0.3));
-  outline-offset: 2px;
 }
 
 /* ── List enter/leave transitions (Stage 11e) ──────────────────────
@@ -5127,20 +3778,20 @@ html.dark #file-selection :deep(.action[title="Delete"]:focus-visible) {
    only the border + focus ring change, signaling "this is editable". */
 .folder-rename-input {
   background: transparent;
-  border: 1px solid var(--color-line, #ececec);
-  border-radius: 6px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
   padding: 2px 8px;
   margin: -3px -9px;
   width: calc(100% + 18px);
   outline: none;
   font-family: inherit;
-  color: var(--color-ink-1, #18181b);
+  color: var(--color-ink-1);
   transition:
     border-color var(--dur-base) ease,
     box-shadow var(--dur-base) ease;
 }
 .folder-rename-input:focus {
-  border-color: var(--color-accent, #6e72d9);
-  box-shadow: 0 0 0 3px var(--color-accent-ring, rgba(110, 114, 217, 0.3));
+  border-color: var(--color-accent);
+  box-shadow: var(--focus-halo);
 }
 </style>

@@ -14,9 +14,9 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
-	fberrors "github.com/csummers-dev/vitrine/v3/errors"
-	"github.com/csummers-dev/vitrine/v3/events"
-	"github.com/csummers-dev/vitrine/v3/share"
+	fberrors "github.com/csummers-dev/vitrine/v4/errors"
+	"github.com/csummers-dev/vitrine/v4/events"
+	"github.com/csummers-dev/vitrine/v4/share"
 )
 
 func withPermShare(fn handleFunc) handleFunc {
@@ -163,6 +163,32 @@ var sharePostHandler = withPermShare(func(w http.ResponseWriter, r *http.Request
 		token = base64.URLEncoding.EncodeToString(tokenBuffer)
 	}
 
+	if body.MaxDownloads < 0 || body.MaxDownloads > maxShareDownloads {
+		return http.StatusBadRequest, fmt.Errorf("maxDownloads must be between 0 and %d", maxShareDownloads)
+	}
+
+	upload := body.Mode == share.ModeUpload
+	switch {
+	case body.Mode != share.ModeDownload && !upload:
+		return http.StatusBadRequest, fmt.Errorf("unknown share mode %q", body.Mode)
+	case upload && !d.settings.UploadSharesEnabled:
+		return http.StatusForbidden, nil
+	case upload && !d.user.Perm.Create:
+		return http.StatusForbidden, nil
+	case body.MaxFileSize < 0 || body.MaxFileSize > share.MaxUploadLimit,
+		body.MaxTotalSize < 0 || body.MaxTotalSize > share.MaxUploadLimit:
+		return http.StatusBadRequest, errors.New("upload size limits out of range")
+	}
+	if upload {
+		info, err := d.user.Fs.Stat(r.URL.Path)
+		if err != nil {
+			return errToStatus(err), err
+		}
+		if !info.IsDir() {
+			return http.StatusBadRequest, errors.New("only folders can receive uploads")
+		}
+	}
+
 	s = &share.Link{
 		Path:         r.URL.Path,
 		Hash:         str,
@@ -170,6 +196,15 @@ var sharePostHandler = withPermShare(func(w http.ResponseWriter, r *http.Request
 		UserID:       d.user.ID,
 		PasswordHash: string(hash),
 		Token:        token,
+		MaxDownloads: body.MaxDownloads,
+	}
+	if upload {
+		s.Mode = share.ModeUpload
+		s.MaxDownloads = 0
+		s.MaxFileSize = body.MaxFileSize
+		s.MaxTotalSize = body.MaxTotalSize
+		s.AllowedExtensions = share.NormalizeExtensions(body.AllowedExtensions)
+		s.PerUploaderFolder = body.PerUploaderFolder
 	}
 
 	if err := d.store.Share.Save(s); err != nil {
@@ -185,6 +220,9 @@ var sharePostHandler = withPermShare(func(w http.ResponseWriter, r *http.Request
 
 	return renderJSON(w, r, s)
 })
+
+// maxShareDownloads caps a link's download limit.
+const maxShareDownloads = 1_000_000
 
 func getSharePasswordHash(body share.CreateBody) (data []byte, statuscode int, err error) {
 	if body.Password == "" {

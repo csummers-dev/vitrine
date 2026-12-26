@@ -2,6 +2,15 @@ interface ISettings {
   signup: boolean;
   createUserDir: boolean;
   hideLoginButton: boolean;
+  /** 4.1: drop-box shares turned off server-wide. */
+  uploadSharesEnabled?: boolean;
+  requireAdminTwoFactor?: boolean;
+  /** Ask for the archive format on folder and multi-item downloads. */
+  askArchiveFormat?: boolean;
+  /** Read-only: the file watcher's state (4.0 2.1). */
+  fileWatch?: { mode: string; polling: boolean; limitHit: boolean };
+  /** 5.4: most files a user may upload at once (0 = no cap beyond 10). */
+  uploadConcurrencyMax?: number;
   rememberLastPage: boolean;
   minimumPasswordLength: number;
   /** Days before trashed items are auto-purged; 0 = keep forever (2.4.0). */
@@ -12,7 +21,7 @@ interface ISettings {
   userHomeBasePath: string;
   defaults: SettingsDefaults;
   authMethod: string;
-  rules: any[];
+  rules: IRule[];
   branding: SettingsBranding;
   tus: SettingsTus;
   shell: string[];
@@ -26,7 +35,7 @@ interface SettingsDefaults {
   redirectAfterCopyMove: boolean;
   sorting: Sorting;
   perm: UserPermissions;
-  commands: any[];
+  commands: string[];
   hideDotfiles: boolean;
   dateFormat: boolean;
 }

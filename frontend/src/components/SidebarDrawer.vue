@@ -29,30 +29,22 @@
       <nav v-if="isLoggedIn" class="sd__section sd__nav">
         <div class="sd__section-label">Navigate</div>
         <button
+          v-for="item in navItems"
+          :key="item.key"
           type="button"
           class="sd__navrow"
-          :class="{ 'is-active': isFiles }"
-          @click="goFiles"
+          :class="{ 'is-active': item.active }"
+          :aria-current="item.active ? 'page' : undefined"
+          @click="item.go"
         >
-          <Icon name="folder" :size="15" />
-          <span class="sd__navrow-label">{{
-            rootLabel || t("sidebar.myFiles")
-          }}</span>
-          <span v-if="filesCount > 0" class="sd__navrow-count">
+          <Icon :name="item.icon" :size="15" />
+          <span class="sd__navrow-label">{{ item.label }}</span>
+          <span
+            v-if="item.key === 'files' && filesCount > 0"
+            class="sd__navrow-count"
+          >
             {{ filesCount }}
           </span>
-        </button>
-
-        <!-- Trash (v2.7.2): the drawer had NO route to the recycle bin at all
-           — desktop parity, and on mobile this is the only way in. -->
-        <button
-          type="button"
-          class="sd__navrow"
-          :class="{ 'is-active': isTrash }"
-          @click="goTrash"
-        >
-          <Icon name="trash-2" :size="15" />
-          <span class="sd__navrow-label">{{ t("sidebar.trash") }}</span>
         </button>
 
         <!-- Settings + Profile both live on the user row at the bottom (the
@@ -125,66 +117,13 @@
               :title="path"
               @click="(e) => onFavTap(path, e)"
             >
-              <Icon
-                name="star"
-                :size="13"
-                :stroke-width="0"
-                fill="currentColor"
-                class="sd__fav-star"
+              <span
+                class="sd__fav-dot"
+                :class="`fav-dot--${favoritesComposable.colorFor(path)}`"
+                aria-hidden="true"
               />
               <span class="sd__fav-name">{{ favoriteName(path) }}</span>
             </button>
-          </li>
-        </ul>
-      </nav>
-
-      <!-- ── Recent (mobile parity with the desktop sidebar) ──────────────
-         MRU log of recently-previewed files. Capped at 5 with a "View all"
-         disclosure; collapsible (state shared cross-device with desktop). -->
-      <nav
-        v-if="isLoggedIn && recents.length > 0"
-        class="sd__section sd__recents"
-      >
-        <div class="sd__section-head">
-          <button
-            type="button"
-            class="sd__section-toggle"
-            :aria-expanded="!isCollapsed('recent')"
-            @click.stop="toggleSection('recent')"
-          >
-            <Icon
-              name="chevron-down"
-              :size="12"
-              :stroke-width="2.4"
-              class="sd__chevron"
-              :class="{ 'sd__chevron--collapsed': isCollapsed('recent') }"
-            />
-            <span>Recent</span>
-          </button>
-          <button
-            v-if="recents.length > RECENTS_INITIAL && !isCollapsed('recent')"
-            type="button"
-            class="sd__viewall"
-            @click.stop="recentsExpanded = !recentsExpanded"
-          >
-            {{ recentsExpanded ? "Show less" : "View all" }}
-          </button>
-        </div>
-        <ul v-show="!isCollapsed('recent')" class="sd__recent-list">
-          <li v-for="r in visibleRecents" :key="r.path">
-            <router-link
-              :to="`/files${r.path}`"
-              class="sd__recent-btn"
-              :title="r.path"
-            >
-              <Icon
-                name="file"
-                :size="13"
-                :style="{ color: 'var(--color-ink-2, #52525b)' }"
-                class="sd__recent-icon"
-              />
-              <span class="sd__recent-name">{{ r.name }}</span>
-            </router-link>
           </li>
         </ul>
       </nav>
@@ -273,7 +212,6 @@ import { useRoute, useRouter } from "vue-router";
 import { useAuthStore } from "@/stores/auth";
 import { useFileStore } from "@/stores/file";
 import { useFavorites } from "@/composables/useFavorites";
-import { useRecents } from "@/composables/useRecents";
 import { usePreferences } from "@/composables/usePreferences";
 import { useRootLabel } from "@/composables/useRootLabel";
 import { useTouchDrag } from "@/composables/useTouchDrag";
@@ -307,8 +245,11 @@ const user = computed(() => authStore.user);
 const isLoggedIn = computed(() => authStore.isLoggedIn);
 const isFiles = computed(() => fileStore.isFiles);
 
-const filesCount = computed(
-  () => (fileStore.req?.numDirs ?? 0) + (fileStore.req?.numFiles ?? 0)
+// Only at the root, where the listing's count is My files' own.
+const filesCount = computed(() =>
+  isFiles.value && /^\/files\/?$/.test(route.path) && !route.query.saved
+    ? (fileStore.req?.numDirs ?? 0) + (fileStore.req?.numFiles ?? 0)
+    : 0
 );
 
 const canLogout = computed(
@@ -371,16 +312,6 @@ const favorites = computed(() => favoritesComposable.favorites.value);
 // Custom "My files" label (set via the desktop sidebar's right-click rename).
 const { rootLabel } = useRootLabel();
 
-// ── Recents (mobile parity with the desktop sidebar) ───────────────────
-const RECENTS_INITIAL = 5;
-const recentsComposable = useRecents();
-const recents = computed(() => recentsComposable.recents.value);
-const recentsExpanded = ref(false);
-const visibleRecents = computed(() =>
-  recentsExpanded.value
-    ? recents.value
-    : recents.value.slice(0, RECENTS_INITIAL)
-);
 // ── Section collapse/expand ────────────────────────────────────────────
 // Shared with the desktop Sidebar via the SAME prefs key, so a collapsed
 // Favorites / Recent stays collapsed when you switch devices.
@@ -461,6 +392,44 @@ const onFavTap = (path: string, event: MouseEvent) => {
 const goFiles = () => router.push("/files/");
 const goTrash = () => router.push("/trash");
 const isTrash = computed(() => route.path.startsWith("/trash"));
+/** Main places, same order as the desktop sidebar (Phase 6, 3.2). */
+const navItems = computed(() => [
+  {
+    key: "files",
+    label: rootLabel.value || t("sidebar.myFiles"),
+    icon: "folder",
+    active: isFiles.value,
+    go: goFiles,
+  },
+  {
+    key: "recent",
+    label: "Recent",
+    icon: "clock",
+    active: route.path.startsWith("/recent"),
+    go: () => router.push("/recent"),
+  },
+  {
+    key: "storage",
+    label: "Storage",
+    icon: "chart-pie",
+    active: route.path.startsWith("/storage"),
+    go: () => router.push("/storage"),
+  },
+  {
+    key: "duplicates",
+    label: "Duplicates",
+    icon: "copy",
+    active: route.path.startsWith("/duplicates"),
+    go: () => router.push("/duplicates"),
+  },
+  {
+    key: "trash",
+    label: t("sidebar.trash"),
+    icon: "trash-2",
+    active: isTrash.value,
+    go: goTrash,
+  },
+]);
 const goProfile = () => router.push("/settings/profile");
 const logout = () => auth.logout();
 
@@ -485,9 +454,9 @@ const onItemClick = (_event: MouseEvent) => {
   flex-direction: column;
   height: 100%;
   width: 100%;
-  background: var(--color-canvas, #fafaf9);
-  color: var(--color-ink-1, #18181b);
-  font-family: var(--font-sans, system-ui);
+  background: var(--color-canvas);
+  color: var(--color-ink-1);
+  font-family: var(--font-sans);
   font-size: 13px;
 }
 
@@ -519,7 +488,7 @@ const onItemClick = (_event: MouseEvent) => {
 .sd__brand-mark {
   width: 32px;
   height: 32px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   object-fit: contain;
   flex-shrink: 0;
 }
@@ -534,7 +503,7 @@ const onItemClick = (_event: MouseEvent) => {
 .sd__brand-name {
   font-size: 13px;
   font-weight: 600;
-  color: var(--color-ink-1, #18181b);
+  color: var(--color-ink-1);
   line-height: 1.2;
   white-space: nowrap;
   overflow: hidden;
@@ -543,8 +512,8 @@ const onItemClick = (_event: MouseEvent) => {
 
 .sd__brand-version {
   font-size: 11px;
-  font-family: var(--font-mono, monospace);
-  color: var(--color-ink-3, #a1a1aa);
+  font-family: var(--font-mono);
+  color: var(--color-ink-3);
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
   width: fit-content;
@@ -552,7 +521,7 @@ const onItemClick = (_event: MouseEvent) => {
   transition: color var(--dur-base) ease;
 }
 .sd__brand-version:hover {
-  color: var(--color-accent, #6e72d9);
+  color: var(--color-accent-ink);
   text-decoration: underline;
 }
 
@@ -567,7 +536,7 @@ const onItemClick = (_event: MouseEvent) => {
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
   padding: 6px 8px;
 }
 
@@ -586,8 +555,8 @@ const onItemClick = (_event: MouseEvent) => {
   padding: 0 10px;
   border: 0;
   background: transparent;
-  border-radius: 8px;
-  color: var(--color-ink-2, #52525b);
+  border-radius: var(--radius-md);
+  color: var(--color-ink-2);
   font: inherit;
   font-size: 13.5px;
   text-align: left;
@@ -599,16 +568,13 @@ const onItemClick = (_event: MouseEvent) => {
 }
 
 .sd__navrow:hover {
-  background: var(--color-hover, var(--color-elevated, #f4f4f5));
-  color: var(--color-ink-1, #18181b);
+  background: var(--color-hover);
+  color: var(--color-ink-1);
 }
 
 .sd__navrow.is-active {
-  background: var(
-    --color-selected,
-    var(--color-accent-soft, rgba(110, 114, 217, 0.1))
-  );
-  color: var(--color-accent, #6e72d9);
+  background: var(--color-selected, var(--color-accent-soft));
+  color: var(--color-accent-ink);
   font-weight: 600;
 }
 
@@ -623,10 +589,10 @@ const onItemClick = (_event: MouseEvent) => {
 .sd__navrow-count {
   font-size: 11px;
   font-variant-numeric: tabular-nums;
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
   padding: 0 6px;
-  border-radius: 999px;
-  background: var(--color-elevated, #f4f4f5);
+  border-radius: var(--radius-full);
+  background: var(--color-elevated);
 }
 
 .sd__spacer {
@@ -634,6 +600,12 @@ const onItemClick = (_event: MouseEvent) => {
 }
 
 /* ── Favorites ───────────────────────────────────────────────────────── */
+.sd__fav-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-full);
+  flex-shrink: 0;
+}
 .sd__favs {
   display: flex;
   flex-direction: column;
@@ -655,7 +627,7 @@ const onItemClick = (_event: MouseEvent) => {
 
 .sd__fav {
   position: relative;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
 }
 
 .sd__fav-btn {
@@ -667,8 +639,8 @@ const onItemClick = (_event: MouseEvent) => {
   padding: 0 10px;
   border: 0;
   background: transparent;
-  border-radius: 8px;
-  color: var(--color-ink-2, #52525b);
+  border-radius: var(--radius-md);
+  color: var(--color-ink-2);
   font: inherit;
   font-size: 13.5px;
   text-align: left;
@@ -676,15 +648,8 @@ const onItemClick = (_event: MouseEvent) => {
 }
 
 .sd__fav-btn:hover {
-  background: var(--color-hover, var(--color-elevated, #f4f4f5));
-  color: var(--color-ink-1, #18181b);
-}
-
-.sd__fav-star {
-  /* Warm gold that reads on both the light canvas and the dark sidebar.
-     (Was #b45309 — a dark brown that looked muddy in light mode.) */
-  color: var(--c-amber);
-  flex-shrink: 0;
+  background: var(--color-hover);
+  color: var(--color-ink-1);
 }
 
 .sd__fav-name {
@@ -708,9 +673,9 @@ const onItemClick = (_event: MouseEvent) => {
   left: 6px;
   right: 6px;
   height: 2px;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   background: var(--accent-gradient);
-  box-shadow: 0 0 0 2px var(--color-canvas, #fafaf9);
+  box-shadow: var(--ring-gap-canvas);
 }
 .sd__fav--drop-before::before {
   top: -1px;
@@ -743,12 +708,12 @@ const onItemClick = (_event: MouseEvent) => {
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
   cursor: pointer;
   transition: color var(--dur-base) ease;
 }
 .sd__section-toggle:hover {
-  color: var(--color-ink-2, #52525b);
+  color: var(--color-ink-2);
 }
 /* Inside Recent's head (which also holds "View all"), the head owns the
    padding so the toggle drops its own to keep the chevrons aligned. */
@@ -764,79 +729,13 @@ const onItemClick = (_event: MouseEvent) => {
   transform: rotate(-90deg);
 }
 
-.sd__viewall {
-  border: 0;
-  background: transparent;
-  padding: 0;
-  font: inherit;
-  font-size: 10px;
-  font-weight: 500;
-  color: var(--color-ink-3, #a1a1aa);
-  cursor: pointer;
-  transition: color var(--dur-base) ease;
-}
-.sd__viewall:hover {
-  color: var(--color-accent, #6e72d9);
-}
-
-/* ── Recent list ─────────────────────────────────────────────────────── */
-.sd__recents {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
-
-.sd__recent-list {
-  list-style: none;
-  margin: 0;
-  padding: 0 4px 2px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  overflow-y: auto;
-  max-height: 240px;
-}
-
-.sd__recent-btn {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  height: 40px;
-  padding: 0 10px;
-  border-radius: 8px;
-  color: var(--color-ink-2, #52525b);
-  font-size: 13.5px;
-  text-decoration: none;
-  cursor: pointer;
-  transition:
-    background-color var(--dur-base) ease,
-    color var(--dur-base) ease;
-}
-.sd__recent-btn:hover {
-  background: var(--color-hover, var(--color-elevated, #f4f4f5));
-  color: var(--color-ink-1, #18181b);
-}
-
-.sd__recent-icon {
-  flex-shrink: 0;
-}
-
-.sd__recent-name {
-  flex: 1;
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 /* ── Storage card ────────────────────────────────────────────────────── */
 .sd__storage {
   margin: 8px;
   padding: 12px;
-  border-radius: 10px;
-  border: 1px solid var(--color-line, #ececec);
-  background: var(--color-surface, #fff);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-line);
+  background: var(--color-surface);
 }
 
 .sd__storage-head {
@@ -852,30 +751,30 @@ const onItemClick = (_event: MouseEvent) => {
   gap: 6px;
   font-size: 12px;
   font-weight: 600;
-  color: var(--color-ink-1, #18181b);
+  color: var(--color-ink-1);
 }
 
 .sd__storage-pct {
   font-size: 11px;
   font-variant-numeric: tabular-nums;
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
 }
 
 .sd__storage-bar {
   height: 6px;
-  border-radius: 999px;
-  background: var(--color-elevated, #f4f4f5);
+  border-radius: var(--radius-full);
+  background: var(--color-elevated);
   overflow: hidden;
 }
 
 .sd__storage-fill {
   height: 100%;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   /* RC-7: track the accent + its per-preset gradient end-stop. */
   background: linear-gradient(
     90deg,
-    var(--color-accent, #6e72d9) 0%,
-    var(--color-accent-grad, #9095e6) 100%
+    var(--color-accent) 0%,
+    var(--color-accent-grad) 100%
   );
   transition: width 0.3s ease;
 }
@@ -886,7 +785,7 @@ const onItemClick = (_event: MouseEvent) => {
   justify-content: space-between;
   font-size: 11px;
   font-variant-numeric: tabular-nums;
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
 }
 
 /* ── User row footer ─────────────────────────────────────────────────── */
@@ -909,7 +808,7 @@ const onItemClick = (_event: MouseEvent) => {
   left: 16px;
   right: 16px;
   height: 1px;
-  background: var(--color-line, #ececec);
+  background: var(--color-line);
 }
 
 .sd__user-btn {
@@ -920,7 +819,7 @@ const onItemClick = (_event: MouseEvent) => {
   padding: 6px 8px;
   border: 0;
   background: transparent;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   cursor: pointer;
   min-width: 0;
   text-align: left;
@@ -929,7 +828,7 @@ const onItemClick = (_event: MouseEvent) => {
 }
 
 .sd__user-btn:hover {
-  background: var(--color-hover, var(--color-elevated, #f4f4f5));
+  background: var(--color-hover);
 }
 
 .sd__avatar {
@@ -938,14 +837,14 @@ const onItemClick = (_event: MouseEvent) => {
   border-radius: 50%;
   /* Calm Minimal: follows the single accent (was a six-hue rainbow conic). */
   background: var(--accent-gradient);
-  color: white;
+  color: var(--color-on-accent);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   font-size: 11px;
   font-weight: 600;
   flex-shrink: 0;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  box-shadow: var(--shadow-1);
 }
 .sd__avatar--img {
   object-fit: cover;
@@ -962,7 +861,7 @@ const onItemClick = (_event: MouseEvent) => {
 .sd__user-name {
   font-size: 13px;
   font-weight: 600;
-  color: var(--color-ink-1, #18181b);
+  color: var(--color-ink-1);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -970,7 +869,7 @@ const onItemClick = (_event: MouseEvent) => {
 
 .sd__user-role {
   font-size: 11px;
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
 }
 
 /* Rose-tinted so the destructive "leave" action reads apart from the neutral
@@ -979,7 +878,7 @@ const onItemClick = (_event: MouseEvent) => {
   width: 36px;
   height: 36px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: transparent;
   color: var(--c-rose);
   display: inline-flex;

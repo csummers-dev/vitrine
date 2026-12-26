@@ -15,13 +15,13 @@
       :has-rows="false"
     >
       <template #headerRight>
-        <router-link
+        <UiButton
+          variant="primary"
+          size="sm"
+          icon="plus"
           to="/settings/users/new"
-          class="users-btn users-btn--primary"
+          >New user</UiButton
         >
-          <Icon name="plus" :size="13" />
-          New user
-        </router-link>
       </template>
 
       <!-- Empty state -->
@@ -30,13 +30,14 @@
           <Icon name="users" :size="20" :stroke-width="1.4" />
         </div>
         <div class="users-empty__title">No users yet</div>
-        <router-link
+        <UiButton
+          class="users-empty__cta"
+          variant="primary"
+          size="sm"
+          icon="plus"
           to="/settings/users/new"
-          class="users-btn users-btn--primary users-empty__cta"
+          >Create the first user</UiButton
         >
-          <Icon name="plus" :size="13" />
-          Create the first user
-        </router-link>
       </div>
 
       <!-- User list — two-row card so the identity line doesn't compete
@@ -77,7 +78,7 @@
                 </div>
                 <div v-if="user.scope" class="users-card__scope">
                   <Icon name="folder" :size="11" />
-                  <span>{{ user.scope }}</span>
+                  <span>{{ scopeLabel(user.scope) }}</span>
                 </div>
               </div>
 
@@ -104,6 +105,7 @@
 </template>
 
 <script setup lang="ts">
+import UiButton from "@/components/ui/UiButton.vue";
 import { onMounted, ref } from "vue";
 import { useLayoutStore } from "@/stores/layout";
 import { users as api } from "@/api";
@@ -177,39 +179,15 @@ const summaryPerms = (user: IUser) => {
     });
   return list;
 };
+
+/** A scope of "." or "/" is the whole server root: say so, not ".". */
+const scopeLabel = (scope: string) => {
+  const s = scope.replace(/^\.\/?/, "/").replace(/\/+$/, "");
+  return s === "" || s === "/" ? "All files" : s.startsWith("/") ? s : "/" + s;
+};
 </script>
 
 <style scoped>
-/* ── Buttons ─────────────────────────────────────────────────────────── */
-.users-btn {
-  height: 30px;
-  padding: 0 12px;
-  border-radius: 6px;
-  font-family: inherit;
-  font-size: 12.5px;
-  font-weight: 500;
-  cursor: pointer;
-  border: 1px solid transparent;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  text-decoration: none;
-  transition:
-    background-color 0.1s ease,
-    border-color 0.1s ease;
-}
-
-.users-btn--primary {
-  background: var(--accent-gradient);
-  border-color: var(--color-accent, #6e72d9);
-  color: white;
-}
-
-.users-btn--primary:hover {
-  background: var(--accent-gradient-strong);
-  border-color: var(--color-accent-strong, #575cc7);
-}
-
 /* ── User list ───────────────────────────────────────────────────────── */
 .users-list {
   list-style: none;
@@ -224,14 +202,14 @@ const summaryPerms = (user: IUser) => {
 .users-card {
   display: block;
   padding: 10px 12px 12px;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   text-decoration: none;
   color: inherit;
   transition: background-color 0.08s ease;
 }
 
 .users-card:hover {
-  background: var(--color-elevated, #f4f4f5);
+  background: var(--color-elevated);
 }
 
 .users-card__top {
@@ -252,7 +230,7 @@ const summaryPerms = (user: IUser) => {
   font-weight: 600;
   color: white;
   flex-shrink: 0;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  box-shadow: var(--shadow-1);
 }
 
 /* Calm Minimal: avatars follow the single accent (was a six-hue conic). */
@@ -280,7 +258,7 @@ const summaryPerms = (user: IUser) => {
 .users-card__name {
   font-size: 13.5px;
   font-weight: 600;
-  color: var(--color-ink-1, #18181b);
+  color: var(--color-ink-1);
   letter-spacing: -0.005em;
   white-space: nowrap;
   overflow: hidden;
@@ -294,26 +272,26 @@ const summaryPerms = (user: IUser) => {
   align-items: center;
   gap: 3px;
   padding: 1px 7px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   font-size: 10.5px;
   font-weight: 500;
-  background: var(--color-elevated, #f4f4f5);
-  color: var(--color-ink-2, #52525b);
+  background: var(--color-elevated);
+  color: var(--color-ink-2);
   flex-shrink: 0;
 }
 
 .users-card__chip.is-admin {
-  background: var(--color-accent-soft, rgba(110, 114, 217, 0.1));
-  color: var(--color-accent, #6e72d9);
+  background: var(--color-accent-soft);
+  color: var(--color-accent-ink);
 }
 
 .users-card__scope {
   display: flex;
   align-items: center;
   gap: 5px;
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   font-size: 11.5px;
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
   min-width: 0;
 }
 
@@ -325,12 +303,12 @@ const summaryPerms = (user: IUser) => {
 }
 
 .users-card__scope :deep(svg) {
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
   flex-shrink: 0;
 }
 
 .users-card__chev {
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
   flex-shrink: 0;
 }
 
@@ -349,10 +327,10 @@ const summaryPerms = (user: IUser) => {
   align-items: center;
   gap: 4px;
   padding: 2px 7px;
-  border-radius: 4px;
-  background: var(--color-canvas, #fafaf9);
-  border: 1px solid var(--color-line, #ececec);
-  color: var(--color-ink-2, #52525b);
+  border-radius: var(--radius-xs);
+  background: var(--color-canvas);
+  border: 1px solid var(--color-line);
+  color: var(--color-ink-2);
   font-size: 10.5px;
   font-weight: 500;
   white-space: nowrap;
@@ -360,7 +338,7 @@ const summaryPerms = (user: IUser) => {
 }
 
 .users-perm-chip :deep(svg) {
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
 }
 
 /* ── Empty state ────────────────────────────────────────────────────── */
@@ -376,9 +354,9 @@ const summaryPerms = (user: IUser) => {
 .users-empty__icon {
   width: 44px;
   height: 44px;
-  border-radius: 12px;
-  background: var(--color-elevated, #f4f4f5);
-  color: var(--color-ink-3, #a1a1aa);
+  border-radius: var(--radius-lg);
+  background: var(--color-elevated);
+  color: var(--color-ink-3);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -388,7 +366,7 @@ const summaryPerms = (user: IUser) => {
 .users-empty__title {
   font-size: 13.5px;
   font-weight: 600;
-  color: var(--color-ink-1, #18181b);
+  color: var(--color-ink-1);
 }
 
 .users-empty__cta {

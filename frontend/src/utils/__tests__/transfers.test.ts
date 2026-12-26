@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  dockSummary,
   isPathInMove,
   isTransferRowVisible,
   shouldAutoSelectTransfer,
@@ -430,5 +431,51 @@ describe("buildUndoMoveItems", () => {
       []
     );
     expect(buildUndoMoveItems({})).toEqual([]);
+  });
+});
+
+describe("isTransferRowVisible for a running job", () => {
+  // Servers up to 4.0.0-rc.2 sent Go's zero time for "not finished yet".
+  it("doesn't take an empty finish time for finished", () => {
+    for (const status of ["running", "queued"] as const) {
+      const j = job({ status, finishedAt: "0001-01-01T00:00:00Z" });
+      expect(isTransferRowVisible(j, 1000, 1050)).toBe(false);
+      expect(isTransferRowVisible(j, 1000, 1000 + TRANSFER_REVEAL_MS)).toBe(
+        true
+      );
+    }
+  });
+});
+
+it("always shows an interrupted transfer", () => {
+  const j = job({ status: "interrupted" });
+  expect(isTransferRowVisible(j, undefined, 1000)).toBe(true);
+  expect(isTransferRowVisible(j, 1000, 1000)).toBe(true);
+});
+
+describe("dockSummary", () => {
+  const of = (...s: TransferJob["status"][]) =>
+    dockSummary(s.map((status) => ({ status })));
+  it("never calls a failure complete", () => {
+    expect(of("failed")).toEqual({
+      title: "Transfer failed",
+      meta: "1 failed",
+    });
+    expect(of("completed", "completed", "failed")).toEqual({
+      title: "Transfer failed",
+      meta: "2 done · 1 failed",
+    });
+    expect(of("failed", "failed").title).toBe("Transfers failed");
+  });
+  it("covers the other endings", () => {
+    expect(of("completed")).toEqual({
+      title: "Transfers complete",
+      meta: "1 done",
+    });
+    expect(of("running", "failed")).toEqual({
+      title: "Transferring…",
+      meta: "1 in progress · 1 failed",
+    });
+    expect(of("canceled").title).toBe("Transfers stopped");
   });
 });

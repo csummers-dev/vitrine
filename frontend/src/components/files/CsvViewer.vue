@@ -64,7 +64,15 @@
       <Icon name="file-text" />
       <p>{{ $t("files.lonely") }}</p>
     </div>
-    <div v-else class="csv-table-container" @wheel.stop @touchmove.stop>
+    <div
+      v-else
+      class="csv-table-container"
+      tabindex="0"
+      role="region"
+      aria-label="Table"
+      @wheel.stop
+      @touchmove.stop
+    >
       <table class="csv-table">
         <thead>
           <tr>
@@ -212,10 +220,9 @@ watch(selectedEncoding, () => {
   height: 100%;
   display: flex;
   flex-direction: column;
-  background-color: var(--surfacePrimary);
-  color: var(--textSecondary);
-  padding: 1rem;
-  padding-top: 4em;
+  background-color: var(--color-surface);
+  color: var(--color-ink-1);
+  padding: var(--space-4);
   box-sizing: border-box;
 }
 
@@ -228,7 +235,7 @@ watch(selectedEncoding, () => {
   height: 100%;
   gap: 8px;
   padding: 24px;
-  color: var(--color-ink-2, #52525b);
+  color: var(--color-ink-2);
   text-align: center;
 }
 
@@ -237,9 +244,9 @@ watch(selectedEncoding, () => {
   width: 28px;
   height: 28px;
   padding: 12px;
-  border-radius: 12px;
-  background: var(--color-elevated, #f4f4f5);
-  color: var(--color-ink-3, #a1a1aa);
+  border-radius: var(--radius-lg);
+  background: var(--color-elevated);
+  color: var(--color-ink-3);
   box-sizing: content-box;
 }
 
@@ -254,9 +261,9 @@ watch(selectedEncoding, () => {
 .csv-table-container {
   flex: 1;
   overflow: auto;
-  background-color: var(--color-surface, #fff);
-  border: 1px solid var(--color-line, #ececec);
-  border-radius: 8px;
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
 }
 
 /* Scrollbar styling for better visibility */
@@ -266,32 +273,32 @@ watch(selectedEncoding, () => {
 }
 
 .csv-table-container::-webkit-scrollbar-track {
-  background: var(--background);
-  border-radius: 4px;
+  background: var(--color-canvas);
+  border-radius: var(--radius-xs);
 }
 
 .csv-table-container::-webkit-scrollbar-thumb {
-  background: var(--borderSecondary);
-  border-radius: 4px;
+  background: var(--color-line-strong);
+  border-radius: var(--radius-xs);
 }
 
 .csv-table-container::-webkit-scrollbar-thumb:hover {
-  background: var(--textPrimary);
+  background: var(--color-ink-3);
 }
 
 .csv-table {
   width: 100%;
   border-collapse: collapse;
   font-size: 12.5px;
-  background-color: var(--color-surface, #fff);
-  color: var(--color-ink-1, #18181b);
+  background-color: var(--color-surface);
+  color: var(--color-ink-1);
 }
 
 .csv-table thead {
   position: sticky;
   top: 0;
   z-index: 10;
-  background-color: var(--color-canvas, #fafaf9);
+  background-color: var(--color-canvas);
 }
 
 .csv-table th {
@@ -301,30 +308,30 @@ watch(selectedEncoding, () => {
   font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: var(--color-ink-3, #a1a1aa);
-  border-bottom: 1px solid var(--color-line, #ececec);
-  background-color: var(--color-canvas, #fafaf9);
+  color: var(--color-ink-3);
+  border-bottom: 1px solid var(--color-line);
+  background-color: var(--color-canvas);
   white-space: nowrap;
 }
 
 .csv-table td {
   padding: 8px 14px;
   text-align: left;
-  border-bottom: 1px solid var(--color-line, #ececec);
+  border-bottom: 1px solid var(--color-line);
   white-space: nowrap;
   max-width: 400px;
   overflow: hidden;
   text-overflow: ellipsis;
-  color: var(--color-ink-1, #18181b);
+  color: var(--color-ink-1);
   font-variant-numeric: tabular-nums;
 }
 
 .csv-table tbody tr:nth-child(even) {
-  background-color: var(--color-canvas, #fafaf9);
+  background-color: var(--color-canvas);
 }
 
 .csv-table tbody tr:hover {
-  background-color: var(--color-hover, rgba(24, 24, 27, 0.045));
+  background-color: var(--color-hover);
   transition: background-color var(--dur-base) ease;
 }
 
@@ -341,9 +348,9 @@ watch(selectedEncoding, () => {
   align-items: center;
   gap: 6px;
   padding: 6px 12px;
-  border-radius: 999px;
-  background: var(--color-accent-soft, rgba(110, 114, 217, 0.1));
-  color: var(--color-accent, #6e72d9);
+  border-radius: var(--radius-full);
+  background: var(--color-accent-soft);
+  color: var(--color-accent-ink);
   font-size: 11.5px;
   font-weight: 500;
 }
@@ -371,10 +378,9 @@ watch(selectedEncoding, () => {
 }
 
 .header-select > label {
-  font-size: small;
-  @media (width >= 640px) {
-    max-width: 70px;
-  }
+  font-size: var(--type-small);
+  color: var(--color-ink-2);
+  white-space: nowrap;
 }
 
 .header-select > select,
@@ -384,7 +390,7 @@ watch(selectedEncoding, () => {
 
 .csv-info i {
   font-size: 1.2rem;
-  color: var(--blue);
+  color: var(--color-accent);
 }
 
 .encoding-list {
@@ -401,10 +407,10 @@ watch(selectedEncoding, () => {
   border: none;
   outline: none;
   padding: 6px 10px;
-  color: var(--color-ink-1, #18181b);
+  color: var(--color-ink-1);
   text-align: left;
   cursor: pointer;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   white-space: nowrap;
   display: block;
   width: 100%;
@@ -413,7 +419,7 @@ watch(selectedEncoding, () => {
 }
 
 .encoding-button:hover {
-  background-color: var(--color-elevated, #f4f4f5);
+  background-color: var(--color-elevated);
 }
 
 .selected-encoding {
@@ -423,5 +429,9 @@ watch(selectedEncoding, () => {
 
 .message {
   font-size: 1.25em;
+}
+.csv-table-container:focus-visible {
+  outline: 2px solid var(--color-accent-ring);
+  outline-offset: -2px;
 }
 </style>

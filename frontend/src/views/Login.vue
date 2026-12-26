@@ -1,7 +1,6 @@
 <template>
   <main class="login">
     <!-- Decorative mesh layer — sits behind the card, never receives clicks -->
-    <div class="login__mesh" aria-hidden="true"></div>
 
     <form class="login-card" @submit="submit" novalidate>
       <!-- Header: workspace logo + name chip -->
@@ -48,91 +47,133 @@
         <span>{{ t(`login.logout_reasons.${reason}`) }}</span>
       </div>
 
-      <!-- Form fields -->
-      <div class="login-field">
-        <label for="login-username" class="login-field__label">
-          {{ t("login.username") }}
+      <!-- 4.5: single sign-on -->
+      <template v-if="sso && !challenge && !createMode">
+        <a :href="ssoHref" class="login-submit login-sso" data-testid="sso">
+          <Icon name="key-round" :size="14" />
+          <span>Sign in with {{ ssoName }}</span>
+        </a>
+        <div v-if="passwordLogin" class="login-or">
+          <span>or with a password</span>
+        </div>
+      </template>
+
+      <!-- 4.4: second step for accounts with two-factor sign-in -->
+      <div v-if="challenge" class="login-field">
+        <label for="login-code" class="login-field__label">
+          Authentication code
         </label>
         <input
-          id="login-username"
-          ref="usernameInput"
-          v-model="username"
-          name="username"
+          id="login-code"
+          ref="codeInput"
+          v-model.trim="code"
+          name="code"
           type="text"
-          autocomplete="username"
-          autocapitalize="off"
+          inputmode="numeric"
+          autocomplete="one-time-code"
           class="login-input"
           :class="{ 'is-error': !!error }"
           :disabled="submitting"
           @input="clearError"
         />
-      </div>
-
-      <div class="login-field">
-        <label for="login-password" class="login-field__label">
-          {{ t("login.password") }}
-        </label>
-        <div class="login-input-wrap">
-          <input
-            id="login-password"
-            v-model="password"
-            name="password"
-            :type="showPassword ? 'text' : 'password'"
-            :autocomplete="createMode ? 'new-password' : 'current-password'"
-            class="login-input login-input--has-toggle"
-            :class="{ 'is-error': !!error || passwordMismatch }"
-            :disabled="submitting"
-            @input="clearError"
-          />
-          <button
-            type="button"
-            class="login-password-toggle"
-            :aria-label="showPassword ? 'Hide password' : 'Show password'"
-            :aria-pressed="showPassword"
-            :title="showPassword ? 'Hide password' : 'Show password'"
-            :disabled="submitting"
-            @click="showPassword = !showPassword"
-          >
-            <Icon :name="showPassword ? 'eye-off' : 'eye'" :size="15" />
+        <p class="login-helper">
+          Enter the 6-digit code from your authenticator app, or one of your
+          recovery codes.
+          <button type="button" class="login-toggle__link" @click="cancelCode">
+            Start over
           </button>
-        </div>
-      </div>
-
-      <div v-if="createMode" class="login-field">
-        <label for="login-password-confirm" class="login-field__label">
-          {{ t("login.passwordConfirm") }}
-        </label>
-        <div class="login-input-wrap">
-          <input
-            id="login-password-confirm"
-            v-model="passwordConfirm"
-            name="password-confirm"
-            :type="showPassword ? 'text' : 'password'"
-            autocomplete="new-password"
-            class="login-input login-input--has-toggle"
-            :class="passwordConfirmClass"
-            :disabled="submitting"
-            @input="clearError"
-          />
-          <button
-            type="button"
-            class="login-password-toggle"
-            :aria-label="showPassword ? 'Hide password' : 'Show password'"
-            :aria-pressed="showPassword"
-            :title="showPassword ? 'Hide password' : 'Show password'"
-            :disabled="submitting"
-            @click="showPassword = !showPassword"
-          >
-            <Icon :name="showPassword ? 'eye-off' : 'eye'" :size="15" />
-          </button>
-        </div>
-        <p v-if="passwordMismatch" class="login-helper login-helper--error">
-          Passwords don't match.
         </p>
       </div>
 
+      <!-- Form fields -->
+      <template v-if="!challenge && showPasswordForm">
+        <div class="login-field">
+          <label for="login-username" class="login-field__label">
+            {{ t("login.username") }}
+          </label>
+          <input
+            id="login-username"
+            ref="usernameInput"
+            v-model="username"
+            name="username"
+            type="text"
+            autocomplete="username"
+            autocapitalize="off"
+            class="login-input"
+            :class="{ 'is-error': !!error }"
+            :disabled="submitting"
+            @input="clearError"
+          />
+        </div>
+
+        <div class="login-field">
+          <label for="login-password" class="login-field__label">
+            {{ t("login.password") }}
+          </label>
+          <div class="login-input-wrap">
+            <input
+              id="login-password"
+              v-model="password"
+              name="password"
+              :type="showPassword ? 'text' : 'password'"
+              :autocomplete="createMode ? 'new-password' : 'current-password'"
+              class="login-input login-input--has-toggle"
+              :class="{ 'is-error': !!error || passwordMismatch }"
+              :disabled="submitting"
+              @input="clearError"
+            />
+            <button
+              type="button"
+              class="login-password-toggle"
+              :aria-label="showPassword ? 'Hide password' : 'Show password'"
+              :aria-pressed="showPassword"
+              :title="showPassword ? 'Hide password' : 'Show password'"
+              :disabled="submitting"
+              @click="showPassword = !showPassword"
+            >
+              <Icon :name="showPassword ? 'eye-off' : 'eye'" :size="15" />
+            </button>
+          </div>
+        </div>
+
+        <div v-if="createMode" class="login-field">
+          <label for="login-password-confirm" class="login-field__label">
+            {{ t("login.passwordConfirm") }}
+          </label>
+          <div class="login-input-wrap">
+            <input
+              id="login-password-confirm"
+              v-model="passwordConfirm"
+              name="password-confirm"
+              :type="showPassword ? 'text' : 'password'"
+              autocomplete="new-password"
+              class="login-input login-input--has-toggle"
+              :class="passwordConfirmClass"
+              :disabled="submitting"
+              @input="clearError"
+            />
+            <button
+              type="button"
+              class="login-password-toggle"
+              :aria-label="showPassword ? 'Hide password' : 'Show password'"
+              :aria-pressed="showPassword"
+              :title="showPassword ? 'Hide password' : 'Show password'"
+              :disabled="submitting"
+              @click="showPassword = !showPassword"
+            >
+              <Icon :name="showPassword ? 'eye-off' : 'eye'" :size="15" />
+            </button>
+          </div>
+          <p v-if="passwordMismatch" class="login-helper login-helper--error">
+            Passwords don't match.
+          </p>
+        </div>
+      </template>
       <!-- reCAPTCHA — preserved as-is, wrapped for layout consistency -->
-      <div v-if="recaptcha" class="login-field">
+      <div
+        v-if="recaptcha && !challenge && showPasswordForm"
+        class="login-field"
+      >
         <div id="recaptcha"></div>
       </div>
 
@@ -146,6 +187,7 @@
 
       <!-- Submit button — loading state during the auth.login() await -->
       <button
+        v-if="showPasswordForm || challenge"
         type="submit"
         class="login-submit"
         :disabled="submitting || (createMode && passwordMismatch)"
@@ -197,10 +239,14 @@ import { settings as settingsApi } from "@/api";
 import { useAuthStore } from "@/stores/auth";
 import { lastFilesPathKey } from "@/router";
 import {
+  authMethod,
+  baseURL,
   brand,
+  passwordLogin,
   recaptcha,
   recaptchaKey,
   signup,
+  ssoName,
   version,
   repoUrl,
 } from "@/utils/constants";
@@ -262,6 +308,53 @@ const passwordConfirmClass = computed(() => {
   return "";
 });
 
+// ── Single sign-on (4.5) ─────────────────────────────────────────────
+const sso = authMethod === "oidc";
+const showPasswordForm = computed(() => !sso || passwordLogin);
+const ssoHref = computed(
+  () =>
+    `${baseURL}/api/auth/oidc/login?redirect=${encodeURIComponent(
+      (route.query.redirect as string) || "/files/"
+    )}`
+);
+const SSO_ERRORS: Record<string, string> = {
+  no_account: "There's no account for you here yet. Ask the admin to add one.",
+  access_denied: "Sign-in was cancelled.",
+  state: "The sign-in didn't complete. Try again.",
+};
+// The callback lands here with #sso=<token>&redirect=… or #sso_error=….
+const takeSSOResult = (): boolean => {
+  const h = new URLSearchParams(window.location.hash.slice(1));
+  const token = h.get("sso");
+  const err = h.get("sso_error");
+  if (!token && !err) return false;
+  history.replaceState(
+    null,
+    "",
+    window.location.pathname + window.location.search
+  );
+  if (err) {
+    error.value = SSO_ERRORS[err] ?? "Single sign-on failed. Try again.";
+    return false;
+  }
+  auth.parseToken(token!);
+  const dest = h.get("redirect") || "/files/";
+  router.push({
+    path: dest.startsWith("/") && !dest.startsWith("//") ? dest : "/files/",
+  });
+  return true;
+};
+
+// ── Two-factor step (4.4) ────────────────────────────────────────────
+const challenge = ref("");
+const code = ref("");
+const codeInput = ref<HTMLInputElement | null>(null);
+const cancelCode = () => {
+  challenge.value = "";
+  code.value = "";
+  clearError();
+};
+
 // ── Handlers ─────────────────────────────────────────────────────────
 const toggleMode = () => {
   createMode.value = !createMode.value;
@@ -297,10 +390,22 @@ const submit = async (event: Event) => {
 
   submitting.value = true;
   try {
-    if (createMode.value) {
-      await auth.signup(username.value, password.value);
+    if (challenge.value) {
+      await auth.loginSecondFactor(challenge.value, code.value);
+    } else {
+      if (createMode.value) {
+        await auth.signup(username.value, password.value);
+      }
+      const res = await auth.login(username.value, password.value, captcha);
+      if (res.challenge) {
+        challenge.value = res.challenge;
+        code.value = "";
+        submitting.value = false; // the code field can't focus while disabled
+        await nextTick();
+        codeInput.value?.focus();
+        return;
+      }
     }
-    await auth.login(username.value, password.value, captcha);
 
     // Honor an explicit ?redirect= first. Otherwise consult the global
     // "Re-open last visited page on login" setting and (if on) restore
@@ -319,10 +424,19 @@ const submit = async (event: Event) => {
         // Network blip — fall back to the default redirect
       }
     }
-    router.push({ path: destination });
-  } catch (e: any) {
+    // Replace: Back from the first page must not return to the sign-in form.
+    router.replace({ path: destination });
+  } catch (e) {
     if (e instanceof StatusError) {
-      if (e.status === 409) {
+      if (challenge.value && (e.status === 403 || e.status === 400)) {
+        error.value = "That code didn't work. Try the current one.";
+      } else if (challenge.value && e.status === 401) {
+        // The challenge expired (5 minutes): back to the password step.
+        cancelCode();
+        error.value = "That took too long. Sign in again.";
+      } else if (e.status === 429) {
+        error.value = "Too many attempts. Wait a few minutes and try again.";
+      } else if (e.status === 409) {
         error.value = t("login.usernameTaken");
       } else if (e.status === 403) {
         error.value = t("login.wrongCredentials");
@@ -346,6 +460,7 @@ const submit = async (event: Event) => {
 
 // ── Lifecycle ────────────────────────────────────────────────────────
 onMounted(async () => {
+  if (takeSSOResult()) return;
   await nextTick();
   usernameInput.value?.focus();
 
@@ -364,56 +479,11 @@ onMounted(async () => {
   align-items: center;
   justify-content: center;
   padding: 24px 16px;
-  background: var(--color-canvas, #fafaf9);
+  background: var(--color-canvas);
   position: relative;
   overflow: hidden;
-  font-family: var(--font-sans, system-ui);
-  color: var(--color-ink-1, #18181b);
-}
-
-/* Decorative mesh background — one soft radial blob per accent preset, so the
-   page reads as a gradient of all six accent colors (lilac, blue, teal, green,
-   amber, rose) arranged around the card. Hard-coded hues (not the accent CSS
-   var) because login is pre-auth, where the chosen accent isn't applied yet.
-   IMPORTANT: no `filter: blur()`. A full-viewport blur filter is very
-   expensive to paint on every reflow/repaint (which input events trigger),
-   so we rely on the radial gradients' own soft edges + tuned alpha + a
-   wider spread to stay ambient without the GPU cost. */
-.login__mesh {
-  position: absolute;
-  inset: 0;
-  /* Calm Minimal: a single faint accent wash (two soft blobs) replacing the
-     six-color "all accents" mesh. Uses the default accent vars (violet) since
-     the picker hasn't loaded pre-auth. */
-  background:
-    radial-gradient(
-      ellipse 64% 60% at 16% 18%,
-      rgb(var(--accent-rgb) / 0.14) 0%,
-      transparent 62%
-    ),
-    radial-gradient(
-      ellipse 60% 56% at 88% 84%,
-      rgb(var(--accent-rgb) / 0.1) 0%,
-      transparent 62%
-    );
-  pointer-events: none;
-  z-index: 0;
-}
-
-/* Dark mode: stronger alpha so the accent wash stays visible against the dark
-   canvas. */
-html.dark .login__mesh {
-  background:
-    radial-gradient(
-      ellipse 64% 60% at 16% 18%,
-      rgb(var(--accent-rgb) / 0.24) 0%,
-      transparent 64%
-    ),
-    radial-gradient(
-      ellipse 60% 56% at 88% 84%,
-      rgb(var(--accent-rgb) / 0.16) 0%,
-      transparent 64%
-    );
+  font-family: var(--font-sans);
+  color: var(--color-ink-1);
 }
 
 /* ── Card ───────────────────────────────────────────────────────────── */
@@ -422,13 +492,11 @@ html.dark .login__mesh {
   z-index: 1;
   width: 100%;
   max-width: 400px;
-  background: var(--color-surface, #fff);
-  border: 1px solid var(--color-line, #ececec);
-  border-radius: 14px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
   padding: 24px 24px 20px;
-  box-shadow:
-    0 32px 64px -16px rgba(0, 0, 0, 0.15),
-    0 0 0 1px rgba(0, 0, 0, 0.03);
+  box-shadow: var(--shadow-2);
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -444,7 +512,7 @@ html.dark .login__mesh {
 .login-card__logo {
   width: 28px;
   height: 28px;
-  border-radius: 7px;
+  border-radius: var(--radius-sm);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -457,10 +525,10 @@ html.dark .login__mesh {
 .login-card__logo:has(.login-card__logo-fallback) {
   background: linear-gradient(
     135deg,
-    var(--color-accent, #6e72d9) 0%,
-    var(--color-accent-strong, #575cc7) 100%
+    var(--color-accent) 0%,
+    var(--color-accent-strong) 100%
   );
-  box-shadow: 0 1px 2px rgba(110, 114, 217, 0.4);
+  box-shadow: var(--shadow-1);
 }
 
 .login-card__logo-img {
@@ -476,7 +544,7 @@ html.dark .login__mesh {
 .login-card__brand {
   font-size: 12.5px;
   font-weight: 600;
-  color: var(--color-ink-2, #52525b);
+  color: var(--color-ink-2);
   letter-spacing: -0.005em;
   white-space: nowrap;
   overflow: hidden;
@@ -486,7 +554,7 @@ html.dark .login__mesh {
 .login-card__title {
   font-size: 20px;
   font-weight: 600;
-  color: var(--color-ink-1, #18181b);
+  color: var(--color-ink-1);
   margin: 0;
   letter-spacing: -0.01em;
   line-height: 1.2;
@@ -496,7 +564,7 @@ html.dark .login__mesh {
   margin: -8px 0 4px;
   font-size: 13px;
   line-height: 1.45;
-  color: var(--color-ink-2, #52525b);
+  color: var(--color-ink-2);
 }
 
 /* ── Logout-reason banner ───────────────────────────────────────────── */
@@ -505,9 +573,9 @@ html.dark .login__mesh {
   align-items: center;
   gap: 8px;
   padding: 8px 12px;
-  border-radius: 8px;
-  background: var(--color-accent-soft, rgba(110, 114, 217, 0.1));
-  color: var(--color-accent, #6e72d9);
+  border-radius: var(--radius-md);
+  background: var(--color-accent-soft);
+  color: var(--color-accent-ink);
   font-size: 12.5px;
   font-weight: 500;
   line-height: 1.4;
@@ -523,19 +591,19 @@ html.dark .login__mesh {
 .login-field__label {
   font-size: 12px;
   font-weight: 500;
-  color: var(--color-ink-1, #18181b);
+  color: var(--color-ink-1);
 }
 
 .login-input {
   width: 100%;
   height: 36px;
   padding: 0 12px;
-  border: 1px solid var(--color-line, #ececec);
-  border-radius: 8px;
-  background: var(--color-surface, #fff);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
   font: inherit;
   font-size: 14px;
-  color: var(--color-ink-1, #18181b);
+  color: var(--color-ink-1);
   outline: none;
   transition:
     border-color 0.1s ease,
@@ -544,24 +612,24 @@ html.dark .login__mesh {
 }
 
 .login-input:focus {
-  border-color: var(--color-accent, #6e72d9);
-  box-shadow: 0 0 0 3px var(--color-accent-ring, rgba(110, 114, 217, 0.3));
+  border-color: var(--color-accent);
+  box-shadow: var(--focus-halo);
 }
 
 .login-input:disabled {
-  background: var(--color-canvas, #fafaf9);
-  color: var(--color-ink-3, #a1a1aa);
+  background: var(--color-canvas);
+  color: var(--color-ink-3);
   cursor: not-allowed;
 }
 
 .login-input.is-error {
   border-color: var(--status-danger-fill);
-  box-shadow: 0 0 0 3px var(--status-danger-soft);
+  box-shadow: var(--focus-halo-soft);
 }
 
 .login-input.is-error:focus {
   border-color: var(--status-danger-fill);
-  box-shadow: 0 0 0 3px rgba(176, 96, 96, 0.25);
+  box-shadow: var(--focus-halo-danger);
 }
 
 .login-input.is-ok {
@@ -597,9 +665,9 @@ html[dir="rtl"] .login-input--has-toggle {
   width: 28px;
   height: 28px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -616,14 +684,14 @@ html[dir="rtl"] .login-password-toggle {
 }
 
 .login-password-toggle:hover {
-  background: var(--color-elevated, #f4f4f5);
-  color: var(--color-ink-1, #18181b);
+  background: var(--color-elevated);
+  color: var(--color-ink-1);
 }
 
 .login-password-toggle:focus-visible {
-  outline: 2px solid var(--color-accent-ring, rgba(110, 114, 217, 0.3));
+  outline: 2px solid var(--color-accent-ring);
   outline-offset: 1px;
-  color: var(--color-ink-1, #18181b);
+  color: var(--color-ink-1);
 }
 
 .login-password-toggle:disabled {
@@ -646,7 +714,7 @@ html[dir="rtl"] .login-password-toggle {
   align-items: center;
   gap: 8px;
   padding: 9px 12px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--status-danger-soft);
   border: 1px solid var(--status-danger-ring);
   color: var(--status-danger);
@@ -656,12 +724,34 @@ html[dir="rtl"] .login-password-toggle {
 }
 
 /* ── Submit ─────────────────────────────────────────────────────────── */
+.login-sso {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-decoration: none;
+}
+.login-or {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0 2px;
+  font-size: 12px;
+  color: var(--color-ink-3);
+}
+.login-or::before,
+.login-or::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--color-line);
+}
 .login-submit {
   height: 36px;
-  border-radius: 8px;
-  border: 1px solid var(--color-accent, #6e72d9);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-accent);
   background: var(--accent-gradient);
-  color: white;
+  color: var(--color-on-accent);
   font-family: inherit;
   font-size: 13.5px;
   font-weight: 600;
@@ -680,12 +770,12 @@ html[dir="rtl"] .login-password-toggle {
 
 .login-submit:hover:not(:disabled) {
   background: var(--accent-gradient-strong);
-  border-color: var(--color-accent-strong, #575cc7);
-  box-shadow: 0 4px 12px -4px rgba(110, 114, 217, 0.5);
+  border-color: var(--color-accent-strong);
+  box-shadow: var(--shadow-1);
 }
 
 .login-submit:focus-visible {
-  outline: 2px solid var(--color-accent-ring, rgba(110, 114, 217, 0.3));
+  outline: 2px solid var(--color-accent-ring);
   outline-offset: 2px;
 }
 
@@ -708,7 +798,7 @@ html[dir="rtl"] .login-password-toggle {
 .login-toggle {
   margin: 4px 0 0;
   font-size: 12.5px;
-  color: var(--color-ink-2, #52525b);
+  color: var(--color-ink-2);
   text-align: center;
 }
 
@@ -718,7 +808,7 @@ html[dir="rtl"] .login-password-toggle {
   padding: 0;
   font: inherit;
   font-weight: 600;
-  color: var(--color-accent, #6e72d9);
+  color: var(--color-accent-ink);
   cursor: pointer;
   /* Symmetric so the link reads with a space on BOTH sides whether it sits
      at the end ("…account? Sign in") or mid-sentence ("Click here to …"). */
@@ -732,7 +822,7 @@ html[dir="rtl"] .login-password-toggle {
   transition: color var(--dur-base) ease;
 }
 .login-card__version:hover {
-  color: var(--color-accent, #6e72d9);
+  color: var(--color-accent-ink);
   text-decoration: underline;
 }
 
@@ -741,18 +831,18 @@ html[dir="rtl"] .login-password-toggle {
 }
 
 .login-toggle__link:focus-visible {
-  outline: 2px solid var(--color-accent-ring, rgba(110, 114, 217, 0.3));
+  outline: 2px solid var(--color-accent-ring);
   outline-offset: 2px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
 }
 
 /* ── Footer ─────────────────────────────────────────────────────────── */
 .login-card__footer {
   margin-top: 4px;
   text-align: center;
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   font-size: 10.5px;
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
   letter-spacing: 0.02em;
 }
 
@@ -778,7 +868,7 @@ html[dir="rtl"] .login-password-toggle {
   }
   .login-card {
     padding: 20px 18px 16px;
-    border-radius: 12px;
+    border-radius: var(--radius-lg);
   }
   .login-card__title {
     font-size: 18px;

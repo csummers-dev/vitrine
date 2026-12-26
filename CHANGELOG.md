@@ -2,6 +2,283 @@
 
 All notable changes to **vitrine**.
 
+## v4.0.0 — A new interface, live updates and safer transfers
+
+> **Upgrading from 3.x:** the 3.x deprecation shims are gone. If you start
+> vitrine with any old hyphenated flag (`--baseurl`, `--cache-dir`,
+> `--token-expiration-time`, …) or set `VITRINE_BASEURL`, startup now stops
+> with a message naming the replacement (`--baseURL`, `--cacheDir`,
+> `--tokenExpirationTime`, `VITRINE_BASE_URL`). Compose files using the
+> documented settings are unaffected.
+>
+> The first 4.0 start upgrades the database. It copies it first, beside
+> the original, as `vitrine.db.pre-4.0.bak` (named after your database),
+> logs each step, and stops with the backup's path if a step fails. The
+> upgrade can run again safely. **There is no going back in place:** to
+> return to 3.x, stop vitrine and restore that backup. Don't point 3.x at a
+> 4.0 database: it doesn't know about upload-only links or two-factor
+> sign-in, so it would serve file-request folders as ordinary shares and
+> skip second factors. New files to back up with the database:
+> `vitrine-2fa.key` (two-factor secrets) and `vitrine-hashes.db` (only a
+> cache; safe to lose).
+>
+> **Archive extraction limits:** the fixed caps on extraction (5 GB per
+> file, 20 GB per archive, 5 GB archives) are replaced by a free-space
+> check and a compression-ratio limit. The upgrade clears those caps where
+> they still hold their old defaults; a value you set yourself is kept and
+> still applies. See "Extracting archives" in the README.
+>
+> **Custom CSS:** the interface was rebuilt for 4.0, so most class names
+> and the old colour variables (`--blue`, `--surfacePrimary`,
+> `--textPrimary` and the rest) are gone. A `custom.css` in your branding
+> folder still loads, but rules written for 3.x will mostly stop matching.
+> Restyle with the new tokens instead (`--color-accent`, `--color-canvas`,
+> `--color-surface`, `--color-ink-1` … `--color-ink-4`, `--radius-*`; the
+> full list is at the top of `frontend/src/css/tokens.css`). The `fb-`
+> class names that still exist were kept.
+
+- **Interface.** A rebuilt, calmer interface, in light and dark:
+  - **Look.** A new type face (Figtree), one accent colour (Green by
+    default; the 3.x presets and your admin branding colour still apply,
+    and every accent is adjusted to stay readable), panels with soft
+    corners and two shadow levels, and a colour for each kind of file. The
+    background gradient and see-through surfaces are gone.
+  - **Sidebar.** Places (My files, Recent, Storage, Duplicates, Trash),
+    favourites with colour dots you can change, and Smart folders (the
+    old saved searches).
+  - **Files.** Back and Forward buttons that survive a reload, List /
+    Icons / Gallery as one switch with each folder remembering its own
+    view, a labelled Upload button, and 44 px rows. Long names keep their
+    extension visible.
+  - **Details panel.** A preview, information, tags and actions for one
+    item, a summary for several or for the folder. Open by default on wide
+    screens, over the list on smaller ones, a sheet on phones; ⌘I / Ctrl+I
+    toggles it.
+  - **Recent** is its own page.
+  - **Previews** have a header with the way back to the folder, previous
+    and next, and the same details rail.
+  - **Storage, Duplicates, Trash and Settings** are redesigned. Settings
+    is a list of sections on phones. Public share and drop-box pages carry
+    your branding.
+  - **Dialogs** name what they'll do ("Move 3 items to the Trash"), start
+    on Cancel, and are bottom sheets on phones. Side panels float.
+  - **Keyboard.** Arrow keys move focus as well as the selection; F2
+    renames; Shift+F10 or the Menu key opens an item's menu; Alt+↑ goes
+    to the parent folder; Skip to content works; menus and dialogs give
+    focus back when they close.
+  - **Accessibility.** Every screen is checked for WCAG 2.1 AA problems in
+    both themes. The command palette works with screen readers, and
+    Windows high-contrast mode keeps focus and selection visible.
+  - **Admins** see a notice after the upgrade, naming the database backup
+    it made, until they dismiss it.
+- **A failed or cancelled transfer never deletes what was already there.**
+  Copying or moving a folder onto an existing one with "Overwrite" and then
+  cancelling it, or having it fail, removed the whole destination folder,
+  including files that had been in it before. The same happened when you
+  pressed Retry. Now only what the transfer itself added is taken back, and
+  a file being replaced is kept until its replacement is complete. This
+  bug is in 2.4 to 3.1.5 as well.
+- **The transfer panel shows while a copy or move runs**, with its progress
+  and a Cancel button. It only appeared once the transfer had ended or
+  failed. Transfers cut off by a restart now show up right away, with
+  Retry. Both problems are in 3.x as well.
+- **Replacing a file by uploading is safe to cancel.** The old file was
+  emptied when the upload began, so cancelling it or losing the connection
+  lost both versions. It now stays until the new one is complete.
+- **Empty files stay.** An uploaded file of 0 bytes was removed again three
+  minutes later. Both upload problems are in 3.x as well.
+- **Changing someone's password says what's wrong.** A new password that was
+  too short or too common read as if you had mistyped your own.
+- The QR code on share pages can be scanned in the dark theme.
+- **Transfers** carry on with the remaining items when one fails, and the
+  panel says that something failed instead of "Transfers complete". Moving a
+  folder to another drive no longer fails over a leftover link or a socket
+  in it (`mysql.sock`): links are recreated, sockets and pipes skipped.
+  Verified transfers can merge into an existing folder.
+- **Videos and audio keep playing.** Opening a file renews your session in
+  the background, which restarted the player: a track jumped back to the
+  start, a video could take the whole app down with it. Playback also
+  survives the two-hour session renewal in long films and audiobooks.
+- **Preferences stay changed.** A colour, a favourite or another preference
+  changed just as your session was renewed could jump back and be saved with
+  its old value.
+- **Search needs every word.** `1080p x264` finds names with both words, in
+  any order, instead of names with either. Quotes still search for the exact
+  text. Results show the file name even when its path is long.
+- **Next and previous** follow the order the folder is shown in. ← and →
+  move between pictures, and skip 5 seconds in a video.
+- **Storage** reads several folders at once, and shows the last measurement
+  while it takes a new one instead of an empty page.
+- Playlists (`.m3u`, `.m3u8`, `.pls`) open as text and stay out of play
+  queues. Files changed within the hour say "5m ago", not "1h ago".
+- **Large archives extract.** Extracting failed for archives holding
+  single files over 5 GB, such as disk images, with "one of the files has
+  too high a decompression size", and the page only said to check the
+  logs. Extraction is now limited by free space and compression ratio
+  instead of fixed sizes: it checks the archive fits before writing
+  anything (zip, 7z, rar and plain tar), stops a "zip bomb" in any format
+  (default 100:1), and stops an entry that writes more than its header
+  claimed. If it stops part-way it removes what it created, and a file
+  being overwritten is only replaced once the new copy is complete. The
+  reason shows in the page: "Not enough space: needs 48.2 GB, 31.0 GB
+  free" or "Archive entry … exceeds safe compression ratio" (HTTP 507 and
+  422). New settings: `--extractMaxRatio`, `--extractFreeSpaceMargin`,
+  and `--maxUncompressedFileSize` for an optional per-file cap.
+- **Folder downloads skip the format question.** Downloading a folder or
+  several items now gives you a zip straight away, everywhere: the
+  selection bar, right-click menus, ⌘S / Ctrl+S, the command palette, the
+  details panel, split view and public share pages. Admins who want the
+  choice of tar, tar.gz and the rest back can turn on *Ask for archive
+  format on download* (Settings → Global, or `vitrine config set
+  --askArchiveFormat`). Single files download as they are, as before. Also
+  fixed on the way: ⌘S, the palette's "Download N selected" and the
+  details panel's Download for several items did nothing.
+- **Live updates.** vitrine now watches the folders it serves. Files added,
+  renamed or removed by anything — a downloader, an SMB copy, the host shell,
+  another user — appear in open tabs (both panes in split view), in search and
+  in folder sizes within a second or two, without a refresh. Your selection
+  and scroll position are kept, and a refresh waits while you're renaming,
+  dragging or have a panel open. Uses OS file notifications (inotify), falling
+  back to checking folders every minute if the host's watch limit is reached;
+  `--fileWatching` / `VITRINE_FILE_WATCHING` = `auto` (default), `poll` (for
+  network mounts) or `off`. Settings → Global shows what the watcher is
+  doing and, if the watch limit was reached, how to raise it. A disk cache
+  kept inside the served folder is not watched. See the README for the
+  inotify limit and reverse proxies.
+- **Single sign-on (OpenID Connect).** A new auth method, `oidc`, signs
+  people in through Authelia, Authentik, Keycloak or any OpenID provider
+  (authorization code with PKCE; ID tokens verified against the provider's
+  keys, with issuer, audience, expiry and nonce checks). Accounts can be
+  created on first sign-in, admin rights follow a group, and password
+  sign-in can stay as a fallback. Configure with `vitrine config set
+  --auth.method=oidc --oidc.*`.
+  It has been tested against a simulated provider only, so please report how
+  it goes with yours; password sign-in stays on until you turn it off.
+- **Two-factor sign-in.** Users can require a code from an authenticator
+  app after their password (Settings → Profile), with ten single-use
+  recovery codes. Codes can't be reused, failed codes share the login
+  lockout, admins can reset a user's second factor, and enabling,
+  disabling, resets and recovery-code use are recorded in the audit log.
+  Secrets are encrypted with a new key file beside the database,
+  `<database name>-2fa.key`: back it up with the database.
+  Admins can require it for admin accounts (Settings → Global, or
+  `--requireAdminTwoFactor`); an admin without it is asked to set it up
+  and admin pages stay locked until they do. `vitrine users reset-2fa
+  <user>` recovers a locked-out account from the command line.
+- **File requests (upload-only links).** A folder can be shared as *Upload
+  only*: visitors drop files in without seeing the folder's contents. Limits
+  for file size, total size and file types, an optional subfolder per
+  sender, no overwrites (" (2)" suffixes), per-IP and per-link rate limits,
+  throttled passwords. Off until an admin turns them on in Settings →
+  Global. Uploads
+  appear live in the owner's listing and are recorded in the audit log as
+  `share.uploaded`.
+- **Share usage and one-time links.** Share links count views and
+  downloads and remember when they were last opened, shown in the share
+  panel and Settings → Shares and updated live. A download limit (one-time,
+  5, 10 or 25) ends a link once it's used up; visitors then get a clear
+  "no longer available" page.
+- **Signed webhooks.** An endpoint can have a signing secret (generated,
+  shown once); deliveries then carry `X-Vitrine-Signature: t=…,v1=…`
+  (HMAC-SHA256 over `<t>.<body>`). Unsigned endpoints keep working.
+- **Jellyfin preset.** A webhook of type *Jellyfin library refresh* asks
+  Jellyfin to rescan when files change in chosen folders, at most once a
+  minute.
+- **Webhook folders and LAN targets.** Any endpoint can be limited to
+  folders, and can be allowed to reach local-network addresses (still never
+  link-local or cloud-metadata ones).
+- **Fixed: webhooks never fired for `file.modified`**, although it was
+  offered in the event filter.
+- **Play queue and mini-player.** Play a folder, a track (the folder plays
+  from there) or a selection, add tracks to the queue, shuffle and repeat. A
+  mini-player keeps playing while you browse and works with media keys and
+  the lock screen. Folders that are mostly audio get an album header with
+  Play, Shuffle and Add to queue.
+- **Slideshow.** A full-screen slideshow of a folder's photos (or from a
+  chosen photo), with 3–20 second intervals, shuffle and full screen; on a
+  touch screen, swipe for the next or previous photo.
+- **Photo map.** See a folder's photos on a map, from their EXIF GPS
+  positions; nearby photos group together, and a group can play as a
+  slideshow. Tiles come through vitrine and are cached on the server
+  (off until `--mapTiles` / `VITRINE_MAP_TILES` names a source: `osm` for
+  OpenStreetMap's public tiles, or your own `{z}/{x}/{y}` URL).
+- **Pick up where you left off.** Videos of five minutes or more resume at
+  the last position, with a *Start over* button. A video counts as watched at
+  98%; tiles show a watched tick or a progress bar, and the right-click menu
+  marks one or many videos watched or unwatched.
+- **Continue shelf.** The sidebar lists the books, comics and videos you've
+  started but not finished, newest first, with progress bars. Right-click to
+  mark one finished or remove it. Reading and watching positions now follow
+  renames and moves, and are cleared when a file is deleted.
+- **Folder cover art.** Folder tiles in grid and gallery views show a
+  `poster`, `folder`, `cover` or `fanart` image from inside the folder, or a
+  music folder's album art. Settings → Profile → Folder cover art turns it off.
+- **WebP, HEIC and AVIF thumbnails.** WebP thumbnails are built in; HEIC,
+  HEIF and AVIF thumbnails and previews are converted to JPEG with ffmpeg
+  (in the Docker image) or `heif-convert`, so they display in every browser.
+  The details panel reads camera details from the original file, so they
+  show for HEIC and AVIF photos too.
+- **Fixed: search missed files added outside vitrine.** The search index only
+  refreshed when a file changed *through* vitrine, so anything a downloader,
+  an SMB copy, or the host shell added never showed up in search until a
+  manual rebuild. An index older than 10 minutes now rebuilds in the
+  background on the next search (that search still answers instantly from the
+  current index). Tune it with `--searchIndexMaxAge` /
+  `VITRINE_SEARCH_INDEX_MAX_AGE`; `0` turns it off.
+- **Fixed: right-clicking an empty folder did nothing.** The background menu
+  (New folder, New file, Upload, Paste) now opens there too, so you can paste
+  into a folder you just created.
+- **Fixed: in split view, "Parent folder" was clickable at the top level.**
+  At the root of My files the button (and the drag-to-title shortcut) pointed
+  outside the file browser. It is now disabled there.
+- **Removed the deprecated flag names and `VITRINE_BASEURL`** (scheduled for
+  removal after July 2026). Using one now fails fast with the replacement's
+  name instead of being silently remapped.
+- **Fixed: a visitor opening a shared folder with subfolders could be sent
+  to the login page.** Each subfolder row asked for its size from an
+  endpoint that needs a signed-in user, and the refusal signed the visitor
+  out. Shared folders no longer ask; their folders show "—" for size.
+- **Fixed: in Storage, pointing at a folder hid what's inside it.** The
+  folder's frame was raised over its own blocks while hovered or focused.
+- **Fixed: picture tiles in Gallery view had unreadable size and date** in
+  the light theme, and folder and document tiles showed a grey block for
+  their checkbox.
+- **Fixed: the My files count in the sidebar showed the open folder's or a
+  saved search's total.** It now only appears at the top level.
+- **Shortcut labels match your computer:** Ctrl on Windows and Linux, ⌘ on
+  a Mac (they showed ⌘ everywhere).
+- **Releases are automated.** Pushing a `v*` tag runs the tests, blocks on
+  `govulncheck`, `pnpm audit --prod` and a Trivy image scan, then publishes
+  the multi-arch image and a GitHub Release with this changelog's notes.
+  Pre-release tags publish `:rc` only, never `:latest`.
+- **Security: Go toolchain 1.26.12** (was 1.25.13). Go 1.25 no longer
+  receives security fixes; 1.26.12 closes the standard-library issues
+  govulncheck reports (including GO-2026-6617, an HTTP/2 server crash,
+  GO-2026-6599/6600 in html/template, and GO-2026-6809, which distrusts
+  compromised intermediate certificates in crypto/x509). Toolchain bump
+  only.
+- **Security: brotli 1.2.7 and klauspost/compress 1.20.2** (were 1.2.0 and
+  1.18.0), for GO-2026-6888 (excessive memory on crafted brotli streams)
+  and GO-2026-6865 (a panic on two-block compressed frames).
+- **Security: golang.org/x/net 0.64.0** (was 0.60.0), for CVE-2026-78661
+  (crafted HTML could exhaust the HTML parser); x/crypto, x/sync, x/text and
+  x/sys move up with it.
+- **Security: thumbnails no longer use disintegration/imaging**, which is
+  unmaintained and has an unfixed flaw (CVE-2023-36308): a crafted TIFF could
+  crash the server. A small resizer built on Go's standard library replaces it.
+- **Security: ulikunitz/xz 0.5.18** (was 0.5.15), for GHSA-8p7f-9p54-8m3f,
+  GHSA-rrhf-9jxj-634p and GHSA-gjv9-vwrp-2v82 (small crafted archives could use
+  far too much memory).
+- **Security: JavaScript packages** with known advisories updated, including
+  DOMPurify 3.5.2, vue-i18n 11.4.29 and Vite 8.3.8. `pnpm audit` is clean, build
+  and test tools included.
+- **Go module path is now `github.com/csummers-dev/vitrine/v4`**, matching
+  the major version. Only matters if you build from source with custom
+  `-ldflags`.
+- **README fixes:** leftover "filebrowser" names in the Compose example and
+  commands, a few typos, and the image is documented as multi-arch (amd64 and
+  arm64).
+
 ## v3.1.5 — Fix blank file list + dependency & lint cleanup
 
 - **Fixed: the file list rendered nothing (blank view) after v3.1.4.** The

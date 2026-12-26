@@ -69,15 +69,14 @@
         />
       </label>
 
-      <button
+      <UiButton
         v-if="hasActiveFilters"
-        type="button"
-        class="audit-clear"
+        size="sm"
+        variant="ghost"
+        icon="x"
         @click="clearFilters"
+        >Clear</UiButton
       >
-        <Icon name="x" :size="13" />
-        Clear
-      </button>
     </div>
 
     <!-- ── Body ─────────────────────────────────────────────────────── -->
@@ -92,10 +91,7 @@
       :hint="error"
       tone="danger"
     >
-      <button type="button" class="audit-retry" @click="reload">
-        <Icon name="rotate-ccw" :size="13" />
-        Try again
-      </button>
+      <UiButton size="sm" icon="rotate-ccw" @click="reload">Try again</UiButton>
     </EmptyState>
 
     <EmptyState
@@ -147,24 +143,20 @@
           {{ rangeStart }}–{{ rangeEnd }} of {{ total }}
         </span>
         <div class="audit-pager__btns">
-          <button
-            type="button"
-            class="audit-pager__btn"
+          <UiButton
+            size="sm"
+            icon="chevron-left"
             :disabled="offset === 0"
             @click="prevPage"
+            >Previous</UiButton
           >
-            <Icon name="chevron-left" :size="14" />
-            Previous
-          </button>
-          <button
-            type="button"
-            class="audit-pager__btn"
+          <UiButton
+            size="sm"
+            icon-after="chevron-right"
             :disabled="offset + pageSize >= total"
             @click="nextPage"
+            >Next</UiButton
           >
-            Next
-            <Icon name="chevron-right" :size="14" />
-          </button>
         </div>
       </div>
     </template>
@@ -172,6 +164,7 @@
 </template>
 
 <script setup lang="ts">
+import UiButton from "@/components/ui/UiButton.vue";
 /**
  * Settings → Audit (v1.3 S8-1). Admin-only read view over the S1-5 audit
  * log via GET /api/audit. Filter by action / user / date range / path;
@@ -195,6 +188,7 @@ const ACTION_OPTIONS = [
   { value: "file.uploaded", label: "Uploaded" },
   { value: "share.granted", label: "Share granted" },
   { value: "share.revoked", label: "Share revoked" },
+  { value: "share.uploaded", label: "Uploaded to a share" },
   { value: "user.loggedIn", label: "Signed in" },
   { value: "user.loggedOut", label: "Signed out" },
   { value: "settings.changed", label: "Settings changed" },
@@ -333,39 +327,18 @@ onMounted(load);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
 }
 .audit-filter--grow {
   flex: 1;
   min-width: 160px;
 }
 
-.audit-clear {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 34px;
-  padding: 0 12px;
-  border: 1px solid var(--color-line, #ececec);
-  border-radius: 8px;
-  background: var(--color-surface, #fff);
-  color: var(--color-ink-2, #52525b);
-  font-size: 12.5px;
-  cursor: pointer;
-  transition:
-    background-color var(--dur-base) ease,
-    border-color var(--dur-base) ease;
-}
-.audit-clear:hover {
-  background: var(--color-elevated, #f4f4f5);
-  color: var(--color-ink-1, #18181b);
-}
-
 .audit-state {
   display: flex;
   justify-content: center;
   padding: 40px 0;
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
 }
 .audit-spin {
   animation: audit-spin 0.9s linear infinite;
@@ -383,8 +356,8 @@ onMounted(load);
 
 .audit-table-wrap {
   overflow-x: auto;
-  border: 1px solid var(--color-line, #ececec);
-  border-radius: 10px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
 }
 .audit-table {
   width: 100%;
@@ -399,23 +372,23 @@ onMounted(load);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: var(--color-ink-3, #a1a1aa);
-  background: var(--color-canvas, #fafaf9);
+  color: var(--color-ink-3);
+  background: var(--color-canvas);
   padding: 9px 12px;
-  border-bottom: 1px solid var(--color-line, #ececec);
+  border-bottom: 1px solid var(--color-line);
   white-space: nowrap;
 }
 .audit-table tbody td {
   padding: 8px 12px;
-  border-bottom: 1px solid var(--color-line, #ececec);
-  color: var(--color-ink-1, #18181b);
+  border-bottom: 1px solid var(--color-line);
+  color: var(--color-ink-1);
   vertical-align: top;
 }
 .audit-table tbody tr:last-child td {
   border-bottom: 0;
 }
 .audit-table tbody tr:hover {
-  background: var(--color-hover, rgba(24, 24, 27, 0.045));
+  background: var(--color-hover);
 }
 
 .tabular {
@@ -424,7 +397,7 @@ onMounted(load);
 
 .audit-col-time {
   white-space: nowrap;
-  color: var(--color-ink-2, #52525b);
+  color: var(--color-ink-2);
 }
 .audit-col-user {
   white-space: nowrap;
@@ -434,21 +407,21 @@ onMounted(load);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--color-ink-2, #52525b);
+  color: var(--color-ink-2);
 }
 .audit-col-ip {
   white-space: nowrap;
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
 }
 
 .audit-action-chip {
   display: inline-block;
   padding: 1px 8px;
-  border-radius: 9999px;
+  border-radius: var(--radius-full);
   font-size: 11px;
   font-weight: 500;
-  background: var(--color-elevated, #f4f4f5);
-  color: var(--color-ink-2, #52525b);
+  background: var(--color-elevated);
+  color: var(--color-ink-2);
   white-space: nowrap;
 }
 
@@ -461,54 +434,12 @@ onMounted(load);
 }
 .audit-pager__range {
   font-size: 12px;
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
   font-variant-numeric: tabular-nums;
 }
+
 .audit-pager__btns {
   display: flex;
-  gap: 8px;
-}
-.audit-pager__btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 32px;
-  padding: 0 12px;
-  border: 1px solid var(--color-line, #ececec);
-  border-radius: 8px;
-  background: var(--color-surface, #fff);
-  color: var(--color-ink-2, #52525b);
-  font-size: 12.5px;
-  cursor: pointer;
-  transition:
-    background-color var(--dur-base) ease,
-    border-color var(--dur-base) ease;
-}
-.audit-pager__btn:hover:not(:disabled) {
-  background: var(--color-elevated, #f4f4f5);
-  color: var(--color-ink-1, #18181b);
-}
-.audit-pager__btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.audit-retry {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 14px;
-  border: 1px solid var(--color-line, #ececec);
-  border-radius: 7px;
-  background: var(--color-surface, #fff);
-  color: var(--color-ink-1, #18181b);
-  font-size: 12.5px;
-  font-weight: 500;
-  cursor: pointer;
-}
-.audit-retry:hover {
-  border-color: var(--color-accent, #6e72d9);
-  color: var(--color-accent, #6e72d9);
+  gap: var(--space-2);
 }
 </style>

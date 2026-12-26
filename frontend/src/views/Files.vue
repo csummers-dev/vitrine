@@ -3,23 +3,34 @@
        preview shell (which is position:absolute), so the preview fills the
        area beside the sidebar instead of covering the whole viewport. -->
   <div class="relative flex-1 flex flex-col min-h-0 min-w-0">
-    <header-bar v-if="error || fileStore.req?.type === undefined">
-      <breadcrumbs base="/files" />
-    </header-bar>
-
     <!-- S6-5: offer an in-place retry on transient listing failures; a dead
-         favorite gets a tailored "remove pin" card instead. -->
-    <errors
-      v-if="error"
-      :errorCode="error.status"
-      :brokenFavoriteName="brokenFavorite ? brokenFavoriteName : undefined"
-      @retry="fetchData"
-      @removeFavorite="removeBrokenFavorite"
-    />
-    <component v-else-if="currentView" :is="currentView"></component>
+         favorite gets a tailored "remove pin" card instead. Shown inside the
+         same content panel as the listing (Phase 6, 4.6). -->
+    <div v-if="error" class="fb-columns flex-1 flex min-h-0 overflow-hidden">
+      <div
+        class="fb-primary files-error flex-1 flex flex-col min-w-0 min-h-0"
+        data-testid="listing-error"
+      >
+        <header-bar>
+          <breadcrumbs base="/files" />
+        </header-bar>
+        <errors
+          :errorCode="error.status"
+          :brokenFavoriteName="brokenFavorite ? brokenFavoriteName : undefined"
+          @retry="fetchData"
+          @removeFavorite="removeBrokenFavorite"
+        />
+      </div>
+    </div>
+    <template v-else>
+      <header-bar v-if="fileStore.req?.type === undefined">
+        <breadcrumbs base="/files" />
+      </header-bar>
+    </template>
+    <component v-if="!error && currentView" :is="currentView"></component>
     <!-- Boot-time loading (no view component yet): use the same listing
          skeleton FileListing shows so the layout stays consistent. -->
-    <ListingSkeleton v-else mode="list" :count="8" />
+    <ListingSkeleton v-else-if="!error" mode="list" :count="8" />
 
     <!-- Audio tag editor (1.6.0). Mounted in this parent so it's reachable
          from BOTH the listing and the preview view (each swaps into the
@@ -36,6 +47,7 @@
 import {
   computed,
   defineAsyncComponent,
+  nextTick,
   onBeforeUnmount,
   onMounted,
   onUnmounted,
@@ -61,6 +73,10 @@ import { brand } from "../utils/constants";
 import { useShortcutsOverlay } from "@/composables/useShortcutsOverlay";
 import { useFavorites } from "@/composables/useFavorites";
 import { useRootLabel } from "@/composables/useRootLabel";
+import { useSavedSearches } from "@/composables/useSavedSearches";
+import { runSavedSearch } from "@/utils/savedSearchListing";
+import { useTagsStore } from "@/stores/tags";
+import { useAuthStore } from "@/stores/auth";
 
 const Editor = defineAsyncComponent(() => import("@/views/files/Editor.vue"));
 const Preview = defineAsyncComponent(() => import("@/views/files/Preview.vue"));
@@ -74,6 +90,30 @@ const { reload } = storeToRefs(fileStore);
 const route = useRoute();
 const router = useRouter();
 const favorites = useFavorites();
+const savedSearches = useSavedSearches();
+const tagsStore = useTagsStore();
+const authStore = useAuthStore();
+
+/** `?saved=<id>`: this folder URL shows a saved search's results (5.3). */
+const savedSearchId = computed(() =>
+  typeof route.query.saved === "string" ? route.query.saved : ""
+);
+
+/** Fetch the listing for the current route: the folder itself, or the
+ *  results of the saved search named in `?saved=`. */
+const fetchListing = async (url: string, signal: AbortSignal) => {
+  if (!savedSearchId.value) return api.fetch(url, signal);
+  const saved = savedSearches.get(savedSearchId.value);
+  if (!saved) {
+    throw new StatusError("This saved search was deleted.", 404);
+  }
+  await tagsStore.ensureLoaded();
+  return runSavedSearch(saved, {
+    nameToId: tagsStore.nameToId,
+    sorting: authStore.user?.sorting ?? { by: "name", asc: true },
+    signal,
+  });
+};
 const { rootLabel } = useRootLabel();
 
 const { t } = useI18n({});
@@ -291,7 +331,7 @@ const fetchData = async (opts: { silent?: boolean } = {}) => {
   fetchDataController.abort();
   fetchDataController = new AbortController();
   try {
-    const res = await api.fetch(url, fetchDataController.signal);
+    const res = await fetchListing(url, fetchDataController.signal);
     // A newer fetchData superseded this one — it now owns the view.
     if (seq !== fetchSeq) return;
     // For a silent reload the old rows stayed up the whole time; clear the
@@ -302,7 +342,24 @@ const fetchData = async (opts: { silent?: boolean } = {}) => {
       fileStore.selected = [];
       fileStore.multiple = false;
     }
+    // 7.2: time from the data arriving to the rows painted, as a
+    // performance measure ("vitrine:listing-render") the e2e budget reads.
+    performance.mark("vitrine:listing-data");
     fileStore.updateRequest(res);
+    void nextTick(() =>
+      requestAnimationFrame(() =>
+        setTimeout(() => {
+          try {
+            performance.measure(
+              "vitrine:listing-render",
+              "vitrine:listing-data"
+            );
+          } catch {
+            /* the mark was cleared by a newer fetch */
+          }
+        }, 0)
+      )
+    );
     // Title format: "<folder | root label | My files> - vitrine".
     // At the storage root the listing has no folder name, so fall back to the
     // user's custom root label (nav.rootLabel pref) and finally "My files" —

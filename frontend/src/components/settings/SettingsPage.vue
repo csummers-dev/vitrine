@@ -57,19 +57,14 @@ defineProps<{
   --page-accent: var(--color-accent);
   width: 40px;
   height: 40px;
-  border-radius: 11px;
+  border-radius: var(--radius-md);
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   color: var(--page-accent);
-  background: color-mix(
-    in srgb,
-    var(--page-accent) 14%,
-    var(--color-surface, #fff)
-  );
-  box-shadow: inset 0 0 0 1px
-    color-mix(in srgb, var(--page-accent) 24%, transparent);
+  background: color-mix(in srgb, var(--page-accent) 14%, var(--color-surface));
+  border: 1px solid color-mix(in srgb, var(--page-accent) 24%, transparent);
 }
 
 .settings-page__heading {
@@ -81,7 +76,7 @@ defineProps<{
   font-size: 22px;
   font-weight: 600;
   letter-spacing: -0.01em;
-  color: var(--color-ink-1, #18181b);
+  color: var(--color-ink-1);
   margin: 0;
   line-height: 1.2;
 }
@@ -89,7 +84,7 @@ defineProps<{
 .settings-page__description {
   margin: 6px 0 0;
   font-size: 13px;
-  color: var(--color-ink-2, #52525b);
+  color: var(--color-ink-2);
   line-height: 1.5;
 }
 

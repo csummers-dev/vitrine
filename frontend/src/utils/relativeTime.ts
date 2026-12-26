@@ -18,3 +18,20 @@ export function timeAgo(input: dayjs.ConfigType): string {
   const now = dayjs();
   return (t.isAfter(now) ? now : t).fromNow();
 }
+
+/**
+ * The short modified date in a listing row: "Just now", "5m ago" or "3h ago"
+ * today, "May 24" this year, "May 24, 2025" before that. A time slightly ahead
+ * of this browser's clock counts as now.
+ */
+export function shortWhen(input: dayjs.ConfigType): string {
+  const t = dayjs(input);
+  const now = dayjs();
+  const minutes = Math.floor((now.valueOf() - t.valueOf()) / 60_000);
+  if (t.isSame(now, "day")) {
+    if (minutes < 1) return "Just now";
+    if (minutes < 60) return `${minutes}m ago`;
+    return `${Math.round(minutes / 60)}h ago`;
+  }
+  return t.format(t.isSame(now, "year") ? "MMM D" : "MMM D, YYYY");
+}

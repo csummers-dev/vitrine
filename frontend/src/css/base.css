@@ -3,8 +3,8 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   letter-spacing: -0.005em;
-  background: var(--background);
-  color: var(--textSecondary);
+  background: var(--color-canvas);
+  color: var(--color-ink-1);
   margin: 0;
 }
 
@@ -20,7 +20,56 @@ body {
 }
 
 a {
+  color: inherit;
   text-decoration: none;
+}
+
+/* Plain tables and inline code (rendered Markdown, the CSV and audit
+   tables add their own on top). Moved here from the old dashboard.css. */
+li code,
+p code {
+  background: var(--color-line);
+  padding: 0.1em;
+  border-radius: var(--radius-xs);
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+table tr {
+  border-bottom: 1px solid var(--color-ink-4);
+}
+
+table tr:last-child {
+  border: 0;
+}
+
+table th {
+  font-weight: 500;
+  color: var(--color-ink-1);
+  text-align: left;
+}
+
+table th,
+table td {
+  padding: 0.5em 0;
+}
+
+table tr > *:first-child {
+  padding-left: 1em;
+}
+
+html[dir="rtl"] table tr > * {
+  padding-left: unset;
+  padding-right: 1em;
+  text-align: right;
+  direction: ltr;
+}
+
+table tr > *:last-child {
+  padding-right: 1em;
 }
 
 img {
@@ -30,10 +79,6 @@ img {
 audio,
 video {
   width: 100%;
-}
-
-.mobile-only {
-  display: none !important;
 }
 
 .container {
@@ -76,45 +121,15 @@ i.spin,
 
 .progress div {
   height: 100%;
-  background-color: var(--color-accent, var(--accent, #6e72d9));
+  background-color: var(--color-accent);
   width: 0;
   transition: width 0.2s ease;
-  box-shadow: 0 0 8px var(--color-accent, var(--accent, #6e72d9));
-  border-radius: 0 999px 999px 0;
+  box-shadow: var(--glow-progress);
+  border-radius: 0 var(--radius-full) var(--radius-full) 0;
 }
 
 .break-word {
   word-break: break-all;
-}
-
-.vue-number-input > input {
-  background: var(--surfacePrimary) !important;
-  border-color: var(--surfaceSecondary) !important;
-  color: var(--textSecondary) !important;
-}
-
-.vue-number-input--small > input {
-  height: 1rem !important;
-  font-size: 1rem !important;
-}
-
-.vue-number-input :hover,
-.vue-number-input :focus {
-  border-color: var(--borderSecondary) !important;
-}
-
-.vue-number-input__button {
-  background: var(--surfacePrimary) !important;
-}
-
-.vue-number-input__button--minus,
-.vue-number-input__button--plus {
-  border-color: var(--surfaceSecondary) !important;
-}
-
-.vue-number-input__button::before,
-.vue-number-input__button::after {
-  background: var(--textSecondary) !important;
 }
 
 body > div[style*="z-index: 9990"] {

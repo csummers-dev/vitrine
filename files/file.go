@@ -25,8 +25,8 @@ import (
 
 	"github.com/spf13/afero"
 
-	fberrors "github.com/csummers-dev/vitrine/v3/errors"
-	"github.com/csummers-dev/vitrine/v3/rules"
+	fberrors "github.com/csummers-dev/vitrine/v4/errors"
+	"github.com/csummers-dev/vitrine/v4/rules"
 )
 
 var (
@@ -256,6 +256,12 @@ func (i *FileInfo) detectType(modify, saveContent, readHeader bool, calcImgRes b
 		mimetype = http.DetectContentType(header())
 	}
 
+	// A playlist has an audio MIME type but it's a text file: there is no sound
+	// or cover in it. As text it can be read, and it stays out of play queues.
+	if isPlaylist(i.Name) {
+		mimetype = "text/plain"
+	}
+
 	switch {
 	case strings.HasPrefix(mimetype, "video"):
 		i.Type = "video"
@@ -324,6 +330,14 @@ func (i *FileInfo) detectType(modify, saveContent, readHeader bool, calcImgRes b
 	}
 
 	return nil
+}
+
+func isPlaylist(name string) bool {
+	switch strings.ToLower(filepath.Ext(name)) {
+	case ".m3u", ".m3u8", ".pls":
+		return true
+	}
+	return false
 }
 
 func calculateImageResolution(fSys afero.Fs, filePath string) (*ImageResolution, error) {
@@ -491,7 +505,8 @@ func (i *FileInfo) readListing(checker rules.Checker, readHeader bool, calcImgRe
 			currentDir: dir,
 		}
 
-		if !file.IsDir && strings.HasPrefix(mime.TypeByExtension(file.Extension), "image/") && calcImgRes {
+		if !file.IsDir && strings.HasPrefix(mime.TypeByExtension(file.Extension), "image/") && calcImgRes &&
+			!noGoDecoder[strings.ToLower(file.Extension)] {
 			resolution, err := calculateImageResolution(file.Fs, file.Path)
 			if err != nil {
 				log.Printf("Error calculating resolution for image %s: %v", file.Path, err)
@@ -616,3 +631,7 @@ func lstatIfPossible(afs afero.Fs, name string) (os.FileInfo, error) {
 
 	return afs.Stat(name)
 }
+
+// noGoDecoder lists image types Go can't read the dimensions of (they're
+// converted by an external tool for previews), so the listing doesn't try.
+var noGoDecoder = map[string]bool{".heic": true, ".heif": true, ".avif": true}

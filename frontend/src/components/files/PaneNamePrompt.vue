@@ -23,27 +23,22 @@
         </div>
       </div>
       <div class="confirm-prompt__actions">
-        <button
-          type="button"
-          class="confirm-prompt__btn confirm-prompt__btn--ghost"
-          @click="emit('cancel')"
-        >
-          Cancel
-        </button>
-        <button
-          type="button"
-          class="confirm-prompt__btn confirm-prompt__btn--primary"
+        <UiButton size="sm" @click="emit('cancel')"> Cancel </UiButton>
+        <UiButton
+          variant="primary"
+          size="sm"
           :disabled="!value.trim()"
           @click="submit"
         >
           {{ confirmLabel }}
-        </button>
+        </UiButton>
       </div>
     </div>
   </BaseModal>
 </template>
 
 <script setup lang="ts">
+import UiButton from "@/components/ui/UiButton.vue";
 /**
  * PaneNamePrompt — a small controlled name-input modal (new folder / new file /
  * rename) used by the second pane, which has its own action surface rather than
@@ -120,10 +115,10 @@ const submit = () => {
   width: 100%;
   height: 34px;
   padding: 0 10px;
-  border-radius: var(--radius-sm, 6px);
-  border: 1px solid var(--color-line, #ececec);
-  background: var(--color-canvas, #fafaf9);
-  color: var(--color-ink-1, #18181b);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-line);
+  background: var(--color-canvas);
+  color: var(--color-ink-1);
   font-family: inherit;
   font-size: 13.5px;
   transition:
@@ -131,11 +126,11 @@ const submit = () => {
     box-shadow var(--dur-base) ease;
 }
 .pane-name__input::placeholder {
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
 }
 .pane-name__input:focus {
   outline: none;
-  border-color: var(--color-accent, #6e72d9);
-  box-shadow: 0 0 0 3px var(--color-accent-ring, rgba(110, 114, 217, 0.25));
+  border-color: var(--color-accent);
+  box-shadow: var(--focus-halo);
 }
 </style>

@@ -9,8 +9,18 @@
         :class="{ 'audio-viewer__art--fallback': !artworkUrl }"
         :style="artworkUrl ? { backgroundImage: `url('${artworkUrl}')` } : {}"
         :aria-label="artworkUrl ? 'Album artwork' : undefined"
-        role="img"
-      ></div>
+        :role="artworkUrl ? 'img' : undefined"
+      >
+        <!-- No artwork: the audio kind's note, as the details pane shows,
+             rather than an empty tinted square. -->
+        <Icon
+          v-if="!artworkUrl"
+          name="music"
+          :size="48"
+          :stroke-width="1.5"
+          aria-hidden="true"
+        />
+      </div>
 
       <!-- Everything except the art lives in __body so a wide preview area
            can lay art + body out side-by-side (see the container query). -->
@@ -159,14 +169,15 @@
            visual above drives this element via refs / events. -->
       <audio
         ref="audioEl"
-        :src="src"
+        :src="mediaSrc.url.value"
         preload="metadata"
         @loadedmetadata="onLoadedMetadata"
         @timeupdate="onTimeUpdate"
-        @play="isPlaying = true"
+        @play="onPlay"
         @pause="isPlaying = false"
         @volumechange="onVolumeChange"
         @ended="onEnded"
+        @error="onAudioError"
       ></audio>
     </div>
   </div>
@@ -174,6 +185,8 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { mediaKey, useStableMediaUrl } from "@/composables/useStableMediaUrl";
+import { pausePlayer } from "@/composables/usePlayer";
 import Icon from "@/components/Icon.vue";
 import { parseBlob, type IAudioMetadata } from "music-metadata";
 
@@ -237,6 +250,27 @@ const artworkUrl = ref<string>("");
 let artworkRevocable: string | null = null;
 
 const audioEl = ref<HTMLAudioElement | null>(null);
+
+// Doesn't change when the session token does (that restarted the track).
+const mediaSrc = useStableMediaUrl(() => props.src);
+
+/** An audiobook can play for longer than a token lasts: go on from the same
+ *  place with the current one. */
+const onAudioError = () => {
+  const el = audioEl.value;
+  if (!el) return;
+  const at = el.currentTime;
+  const wasPlaying = isPlaying.value;
+  if (!mediaSrc.refresh()) return;
+  el.addEventListener(
+    "loadedmetadata",
+    () => {
+      if (at > 0) el.currentTime = at;
+      if (wasPlaying) void el.play().catch(() => {});
+    },
+    { once: true }
+  );
+};
 const scrubberEl = ref<HTMLButtonElement | null>(null);
 
 const isPlaying = ref<boolean>(false);
@@ -367,6 +401,12 @@ const onVolumeChange = () => {
   if (!audioEl.value) return;
   volume.value = audioEl.value.volume;
   muted.value = audioEl.value.muted;
+};
+
+// A preview playing its own track pauses the play queue (4.0 3.5).
+const onPlay = () => {
+  isPlaying.value = true;
+  pausePlayer();
 };
 
 const onEnded = () => {
@@ -503,15 +543,15 @@ const applyCoverFallback = () => {
 // `{ immediate: true }` runs the callback during setup, so those
 // functions must already exist in scope by the time it fires.
 watch(
-  () => props.src,
-  (next) => {
+  () => mediaKey(props.src),
+  () => {
     isPlaying.value = false;
     currentTime.value = 0;
     duration.value = 0;
     parsedMeta.value = null;
     revokeArtwork();
     artworkUrl.value = "";
-    if (next) void extractMetadata(next);
+    if (props.src) void extractMetadata(props.src);
   },
   { immediate: true }
 );
@@ -573,10 +613,10 @@ onBeforeUnmount(() => {
 
 .audio-viewer__card {
   width: min(440px, 100%);
-  background: var(--color-surface, #fff);
-  border: 1px solid var(--color-line, #ececec);
-  border-radius: var(--radius-lg, 12px);
-  box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.18);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-2);
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -631,42 +671,19 @@ onBeforeUnmount(() => {
   background-size: contain;
   background-position: center;
   background-repeat: no-repeat;
-  background-color: var(--color-elevated, #f4f4f5);
+  background-color: var(--color-elevated);
   /* 2.1 #5: 10px squircle so the square art doesn't read as a flat slab. */
-  border-radius: 10px;
+  border-radius: var(--radius-md);
 }
 
 /* Fallback gradient when no embedded artwork was found in the file. */
 .audio-viewer__art--fallback {
-  /* Calm Minimal: accent-tinted fallback cover (was amber→magenta), follows the
-     accent picker. */
-  background:
-    radial-gradient(
-      at 25% 25%,
-      rgb(var(--accent-rgb) / 0.5) 0%,
-      transparent 55%
-    ),
-    radial-gradient(
-      at 80% 75%,
-      rgb(var(--accent-rgb) / 0.28) 0%,
-      transparent 55%
-    ),
-    var(--accent-gradient);
-}
-
-html.dark .audio-viewer__art--fallback {
-  background:
-    radial-gradient(
-      at 25% 25%,
-      rgb(var(--accent-rgb) / 0.42) 0%,
-      transparent 55%
-    ),
-    radial-gradient(
-      at 80% 75%,
-      rgb(var(--accent-rgb) / 0.24) 0%,
-      transparent 55%
-    ),
-    var(--accent-gradient);
+  /* No embedded artwork: the audio kind tile. */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--tint-audio-bg);
+  color: var(--tint-audio-fg);
 }
 
 /* ── Track info ───────────────────────────────────────────────── */
@@ -678,7 +695,7 @@ html.dark .audio-viewer__art--fallback {
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
   margin-bottom: 4px;
 }
 .audio-viewer__title {
@@ -686,13 +703,13 @@ html.dark .audio-viewer__art--fallback {
   font-size: 18px;
   font-weight: 600;
   letter-spacing: -0.01em;
-  color: var(--color-ink-1, #18181b);
+  color: var(--color-ink-1);
   line-height: 1.25;
   word-break: break-word;
 }
 .audio-viewer__subtitle {
   font-size: 12px;
-  color: var(--color-ink-2, #52525b);
+  color: var(--color-ink-2);
   line-height: 1.35;
 }
 
@@ -718,13 +735,13 @@ html.dark .audio-viewer__art--fallback {
   top: 50%;
   transform: translateY(-50%);
   height: 4px;
-  border-radius: 999px;
-  background: var(--color-elevated, #f4f4f5);
+  border-radius: var(--radius-full);
+  background: var(--color-elevated);
 }
 .audio-viewer__scrubber:focus-visible {
-  outline: 2px solid var(--color-accent-ring, rgba(110, 114, 217, 0.3));
+  outline: 2px solid var(--color-accent-ring);
   outline-offset: 4px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
 }
 .audio-viewer__scrubber-progress {
   position: absolute;
@@ -732,7 +749,7 @@ html.dark .audio-viewer__art--fallback {
   top: 50%;
   transform: translateY(-50%);
   height: 4px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: var(--accent-gradient);
   pointer-events: none;
 }
@@ -743,9 +760,9 @@ html.dark .audio-viewer__art--fallback {
   transform: translateY(-50%);
   width: 12px;
   height: 12px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: var(--accent-gradient);
-  box-shadow: 0 0 0 4px var(--color-accent-soft, rgba(110, 114, 217, 0.1));
+  box-shadow: var(--glow-accent);
 }
 
 .audio-viewer__time {
@@ -753,7 +770,7 @@ html.dark .audio-viewer__art--fallback {
   justify-content: space-between;
   margin-top: 6px;
   font-size: 11px;
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
 }
 
 /* ── Transport controls ──────────────────────────────────────── */
@@ -770,8 +787,8 @@ html.dark .audio-viewer__art--fallback {
   height: 36px;
   border: 0;
   background: transparent;
-  border-radius: 8px;
-  color: var(--color-ink-2, #52525b);
+  border-radius: var(--radius-md);
+  color: var(--color-ink-2);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -783,11 +800,11 @@ html.dark .audio-viewer__art--fallback {
     opacity var(--dur-base) ease;
 }
 .audio-viewer__btn:hover:not(:disabled) {
-  background: var(--color-elevated, #f4f4f5);
-  color: var(--color-ink-1, #18181b);
+  background: var(--color-elevated);
+  color: var(--color-ink-1);
 }
 .audio-viewer__btn:focus-visible {
-  outline: 2px solid var(--color-accent-ring, rgba(110, 114, 217, 0.3));
+  outline: 2px solid var(--color-accent-ring);
   outline-offset: 1px;
 }
 .audio-viewer__btn:disabled {
@@ -802,9 +819,9 @@ html.dark .audio-viewer__art--fallback {
 .audio-viewer__btn--play {
   width: 48px;
   height: 48px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: var(--accent-gradient);
-  color: white;
+  color: var(--color-on-accent);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -812,7 +829,7 @@ html.dark .audio-viewer__art--fallback {
 }
 .audio-viewer__btn--play:hover:not(:disabled) {
   background: var(--accent-gradient-strong);
-  color: white;
+  color: var(--color-on-accent);
 }
 
 .audio-viewer__play-icon {
@@ -826,8 +843,8 @@ html.dark .audio-viewer__art--fallback {
 
 /* ── Volume ───────────────────────────────────────────────────── */
 .audio-viewer__volume {
-  border-top: 1px solid var(--color-line, #ececec);
-  background: var(--color-canvas, #fafaf9);
+  border-top: 1px solid var(--color-line);
+  background: var(--color-canvas);
   padding: 10px 16px;
   display: flex;
   align-items: center;
@@ -838,19 +855,19 @@ html.dark .audio-viewer__art--fallback {
   height: 24px;
   border: 0;
   background: transparent;
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   transition:
     background-color var(--dur-base) ease,
     color var(--dur-base) ease;
 }
 .audio-viewer__volume-btn:hover {
-  background: var(--color-hover, rgba(24, 24, 27, 0.045));
-  color: var(--color-ink-1, #18181b);
+  background: var(--color-hover);
+  color: var(--color-ink-1);
 }
 
 /* Native range input theming — same lilac fill as the scrubber.
@@ -863,31 +880,31 @@ html.dark .audio-viewer__art--fallback {
   appearance: none;
   -webkit-appearance: none;
   height: 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: linear-gradient(
     to right,
-    var(--color-accent, #6e72d9) var(--volume-fill, 0%),
-    var(--color-elevated, #f4f4f5) var(--volume-fill, 0%)
+    var(--color-accent) var(--volume-fill, 0%),
+    var(--color-elevated) var(--volume-fill, 0%)
   );
   cursor: pointer;
   outline: none;
 }
 .audio-viewer__volume-bar::-moz-range-track {
   height: 6px;
-  border-radius: 999px;
-  background: var(--color-elevated, #f4f4f5);
+  border-radius: var(--radius-full);
+  background: var(--color-elevated);
 }
 .audio-viewer__volume-bar::-moz-range-progress {
   height: 6px;
-  border-radius: 999px;
-  background: var(--color-accent, #6e72d9);
+  border-radius: var(--radius-full);
+  background: var(--color-accent);
 }
 .audio-viewer__volume-bar::-webkit-slider-thumb {
   appearance: none;
   -webkit-appearance: none;
   width: 12px;
   height: 12px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: var(--accent-gradient);
   border: 0;
   cursor: pointer;
@@ -895,13 +912,13 @@ html.dark .audio-viewer__art--fallback {
 .audio-viewer__volume-bar::-moz-range-thumb {
   width: 12px;
   height: 12px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: var(--accent-gradient);
   border: 0;
   cursor: pointer;
 }
 .audio-viewer__volume-bar:focus-visible {
-  outline: 2px solid var(--color-accent-ring, rgba(110, 114, 217, 0.3));
+  outline: 2px solid var(--color-accent-ring);
   outline-offset: 2px;
 }
 
@@ -909,7 +926,7 @@ html.dark .audio-viewer__art--fallback {
   width: 32px;
   text-align: right;
   font-size: 11px;
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
 }
 
 .tabular {

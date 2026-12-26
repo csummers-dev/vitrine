@@ -23,6 +23,20 @@ import { isExtractable } from "@/utils/archive";
 import { useBulkRename } from "@/composables/useBulkRename";
 import { useShortcutsOverlay } from "@/composables/useShortcutsOverlay";
 import { usePanesStore } from "@/stores/panes";
+import { usePreferences } from "@/composables/usePreferences";
+import { useDetailsPanel } from "@/composables/useDetailsPanel";
+import { downloadSelection } from "@/utils/download";
+import {
+  VIEW_BY_FOLDER_PREF,
+  folderViewKey,
+  rememberFolderView,
+} from "@/composables/listing/useListingViewMode";
+import {
+  savedSearchUrl,
+  useSavedSearches,
+  useSaveSearchDialog,
+} from "@/composables/useSavedSearches";
+import { keyLabel } from "@/utils/keys";
 
 export type CommandGroup =
   | "quickActions"
@@ -98,11 +112,28 @@ export function buildStaticCommands(ctx: CommandContext): Command[] {
   const canDownload = !!user?.perm.download;
   const isFolder = fileStore.req?.isDir === true;
   const isAdmin = !!user?.perm.admin;
-  const currentViewMode = user?.viewMode ?? "list";
+  // In a folder the palette switches that folder's view (Decision 3), like
+  // the header switch; elsewhere it changes the account default.
+  const prefs = usePreferences();
+  const route = router.currentRoute.value;
+  const folder = route.path.startsWith("/files")
+    ? folderViewKey(route.path)
+    : null;
+  const folderViews = () =>
+    prefs.get<Record<string, string>>(VIEW_BY_FOLDER_PREF, {}) ?? {};
+  const currentViewMode =
+    (folder && folderViews()[folder]) || user?.viewMode || "list";
 
   const setViewMode = async (mode: string) => {
     if (!user) return;
-    if (user.viewMode === mode) return;
+    if (currentViewMode === mode) return;
+    if (folder) {
+      void prefs.set(
+        VIEW_BY_FOLDER_PREF,
+        rememberFolderView(folderViews(), folder, mode)
+      );
+      return;
+    }
     const data = { id: user.id, viewMode: mode as ViewModeType };
     try {
       await users.update(data, ["viewMode"]);
@@ -167,7 +198,7 @@ export function buildStaticCommands(ctx: CommandContext): Command[] {
       id: "action.selectAll",
       group: "actions",
       label: "Select all",
-      hint: "⌘A",
+      hint: keyLabel("⌘A"),
       icon: "check-check",
       keywords: ["mark", "highlight"],
       run: () => {
@@ -221,7 +252,7 @@ export function buildStaticCommands(ctx: CommandContext): Command[] {
         label: `Download ${selCount} selected`,
         icon: "download",
         keywords: ["save", "get"],
-        run: () => layoutStore.showHover("download"),
+        run: () => downloadSelection(),
       });
     }
     if (canRename && selCount === 1) {
@@ -277,7 +308,7 @@ export function buildStaticCommands(ctx: CommandContext): Command[] {
         id: "action.deleteSelection",
         group: "actions",
         label: `Delete ${selCount} selected`,
-        hint: "⌫",
+        hint: "Del",
         icon: "trash-2",
         keywords: ["remove", "trash"],
         run: () => layoutStore.showHover("delete"),
@@ -315,7 +346,7 @@ export function buildStaticCommands(ctx: CommandContext): Command[] {
   cmds.push({
     id: "view.list",
     group: "view",
-    label: "Switch to list view",
+    label: "Switch to List view",
     hint: currentViewMode === "list" ? "Current" : undefined,
     icon: "list",
     keywords: ["table", "rows"],
@@ -324,21 +355,34 @@ export function buildStaticCommands(ctx: CommandContext): Command[] {
   cmds.push({
     id: "view.grid",
     group: "view",
-    label: "Switch to grid view",
+    label: "Switch to Icons view",
     hint: currentViewMode === "mosaic" ? "Current" : undefined,
     icon: "layout-grid",
-    keywords: ["tiles", "mosaic", "cards"],
+    keywords: ["grid", "tiles", "mosaic", "cards"],
     run: () => setViewMode("mosaic"),
   });
   cmds.push({
     id: "view.gallery",
     group: "view",
-    label: "Switch to gallery view",
+    label: "Switch to Gallery view",
     hint: currentViewMode === "mosaic gallery" ? "Current" : undefined,
     icon: "image",
     keywords: ["thumbnails", "photos", "media"],
     run: () => setViewMode("mosaic gallery"),
   });
+
+  // Details panel (Phase 6, 4.5). Listing pages, single pane only.
+  if (folder && !usePanesStore().split) {
+    const details = useDetailsPanel();
+    cmds.push({
+      id: "view.details",
+      group: "view",
+      label: details.isOpen.value ? "Hide details" : "Show details",
+      icon: "panel-right",
+      keywords: ["info", "inspector", "properties", "get info"],
+      run: () => details.toggle(),
+    });
+  }
 
   // Dual-pane split toggle (2.5.0). Only offered when there's room for two
   // panes; on narrow / mobile widths the split can't show.
@@ -376,6 +420,35 @@ export function buildStaticCommands(ctx: CommandContext): Command[] {
     }
   }
 
+  // ── Saved searches (4.0 5.3) ───────────────────────────────────────────
+  if (user) {
+    const saveDialog = useSaveSearchDialog();
+    cmds.push({
+      id: "action.newSavedSearch",
+      group: "actions",
+      label: "New saved search…",
+      icon: "folder-search",
+      keywords: ["smart folder", "save search", "filter"],
+      run: () => {
+        const req = fileStore.req;
+        const folder =
+          req?.savedSearch?.folder ?? (req?.isDir ? req.path : "/");
+        saveDialog.openNew("", folder);
+      },
+    });
+    for (const s of useSavedSearches().list.value) {
+      cmds.push({
+        id: `nav.saved.${s.id}`,
+        group: "navigation",
+        label: s.name,
+        hint: "Saved search",
+        icon: "folder-search",
+        keywords: [s.query, "saved search", "smart folder"],
+        run: () => void router.push(savedSearchUrl(s)),
+      });
+    }
+  }
+
   // ── Navigation ─────────────────────────────────────────────────────────
   cmds.push({
     id: "nav.myFiles",
@@ -384,6 +457,32 @@ export function buildStaticCommands(ctx: CommandContext): Command[] {
     icon: "folder",
     keywords: ["home", "root"],
     run: () => void router.push("/files/"),
+  });
+  cmds.push({
+    id: "nav.storage",
+    group: "navigation",
+    label: "Storage",
+    hint: "What uses space",
+    icon: "chart-pie",
+    keywords: ["disk", "usage", "space", "treemap", "largest", "big files"],
+    run: () => {
+      const req = fileStore.req;
+      const path = req?.isDir && req.path !== "/" ? req.path : "";
+      void router.push({ path: "/storage", query: path ? { path } : {} });
+    },
+  });
+  cmds.push({
+    id: "nav.duplicates",
+    group: "navigation",
+    label: "Find duplicates",
+    hint: "Same content, any name",
+    icon: "copy",
+    keywords: ["duplicate", "dupes", "copies", "free space", "dedupe"],
+    run: () => {
+      const req = fileStore.req;
+      const path = req?.isDir && req.path !== "/" ? req.path : "";
+      void router.push({ path: "/duplicates", query: path ? { path } : {} });
+    },
   });
   cmds.push({
     id: "nav.accountSettings",

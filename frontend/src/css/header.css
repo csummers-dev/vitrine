@@ -55,53 +55,6 @@ header .action .counter {
   border-color: var(--color-canvas);
 }
 
-/* New header-bar button (replaces .action in toolbar; matches mockup) */
-.hb-btn {
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border-radius: var(--radius-sm, 6px);
-  color: var(--color-ink-2, #52525b);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: transparent;
-  border: 0;
-  cursor: pointer;
-  position: relative;
-  transition:
-    background-color var(--dur-base) ease,
-    color var(--dur-base) ease;
-}
-
-.hb-btn:hover {
-  background: var(--color-hover, rgba(24, 24, 27, 0.045));
-  color: var(--color-ink-1, #18181b);
-}
-
-.hb-btn--danger:hover {
-  background: rgba(176, 96, 96, 0.08);
-  color: var(--status-danger);
-}
-
-.hb-btn__badge {
-  position: absolute;
-  bottom: -2px;
-  right: -2px;
-  background: var(--accent-gradient);
-  color: white;
-  border-radius: var(--radius-full);
-  font-size: 9px;
-  font-weight: 700;
-  min-width: 14px;
-  height: 14px;
-  padding: 0 4px;
-  line-height: 14px;
-  text-align: center;
-  border: 1.5px solid var(--color-canvas, #fafaf9);
-  font-variant-numeric: tabular-nums;
-}
-
 /* * * * * * * * * * * * * *
  *          SEARCH         *
  * * * * * * * * * * * * * */
@@ -188,19 +141,19 @@ html[dir="rtl"] #search.active #input {
   display: flex;
   align-items: center;
   gap: 8px;
-  background: var(--color-surface, var(--surfacePrimary));
-  border: 1px solid var(--color-line, var(--borderPrimary));
-  border-radius: var(--radius-md, 8px);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
   cursor: pointer;
-  color: var(--color-ink-3, var(--textPrimary));
+  color: var(--color-ink-3);
   transition:
     background-color 0.15s ease,
     border-color 0.15s ease;
 }
 
 .search-trigger:hover {
-  background: var(--color-elevated, var(--surfaceSecondary));
-  border-color: var(--color-line-strong, var(--borderSecondary));
+  background: var(--color-elevated);
+  border-color: var(--color-line-strong);
 }
 
 /* While the search is active, the trigger stays in the layout to RESERVE the
@@ -215,7 +168,7 @@ html[dir="rtl"] #search.active #input {
   flex: 1;
   text-align: left;
   font-size: 12.5px;
-  color: var(--color-ink-3, var(--textPrimary));
+  color: var(--color-ink-3);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -223,7 +176,7 @@ html[dir="rtl"] #search.active #input {
 
 #search .search-count {
   font-size: 11px;
-  color: var(--color-ink-3, var(--textPrimary));
+  color: var(--color-ink-3);
   font-variant-numeric: tabular-nums;
   flex-shrink: 0;
 }
@@ -233,25 +186,23 @@ html[dir="rtl"] #search.active #input {
   font-size: 10.5px;
   font-weight: 500;
   padding: 1px 5px;
-  border-radius: var(--radius-sm, 6px);
-  /* Colorful ⌘K hint: lilac-tinted chip so the shortcut affordance pops
-     against the neutral search field instead of reading as grey chrome. */
-  background: color-mix(in srgb, var(--c-lilac) 12%, var(--color-elevated));
-  border: 1px solid color-mix(in srgb, var(--c-lilac) 30%, var(--color-line));
-  color: var(--c-lilac);
+  border-radius: var(--radius-sm);
+  background: var(--color-elevated);
+  border: 1px solid var(--color-line);
+  color: var(--color-ink-2);
   line-height: 1.4;
   flex-shrink: 0;
 }
 
 /* Active: input form (expanded state — background + accent border) */
 #search #input {
-  background: var(--color-surface, var(--surfacePrimary));
-  border: 1px solid var(--color-accent, var(--accent));
+  background: var(--color-surface);
+  border: 1px solid var(--color-accent);
   display: flex;
   height: 100%;
   padding: 0 0.6em;
   gap: 0.4em;
-  border-radius: var(--radius-md, 8px);
+  border-radius: var(--radius-md);
   transition:
     background-color 0.15s ease,
     border-color 0.15s ease,
@@ -262,27 +213,27 @@ html[dir="rtl"] #search.active #input {
 
 /* Focus ring: only when the input actually has focus */
 #search #input:focus-within {
-  box-shadow: 0 0 0 3px var(--color-accent-ring, var(--accent-ring));
+  box-shadow: var(--focus-halo);
 }
 
 #search #input > svg,
 #search #input > .icon {
-  color: var(--color-ink-3, var(--textPrimary));
+  color: var(--color-ink-3);
   flex-shrink: 0;
 }
 
 #search #input:hover {
-  background: var(--color-surface, var(--surfacePrimary));
-  border-color: var(--color-line-strong, var(--borderSecondary));
+  background: var(--color-surface);
+  border-color: var(--color-line-strong);
 }
 
 #search #input input::placeholder {
-  color: var(--color-ink-3, var(--textPrimary));
+  color: var(--color-ink-3);
 }
 
 #search #input input {
   font-size: 13px;
-  color: var(--color-ink-1, var(--textSecondary));
+  color: var(--color-ink-1);
 }
 
 #search #input > .action,
@@ -300,10 +251,10 @@ html[dir="rtl"] #search.active #input {
 
 #search #result {
   visibility: hidden;
-  background: var(--color-surface, var(--surfacePrimary));
-  border: 1px solid var(--color-line, var(--borderPrimary));
-  border-radius: var(--radius-md, 8px);
-  box-shadow: var(--shadow-lg, 0 10px 15px -3px rgba(16, 24, 40, 0.08));
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
   position: absolute;
   top: calc(100% + 6px);
   /* Anchor to the search's right edge and match the expanded input width so the
@@ -313,7 +264,7 @@ html[dir="rtl"] #search.active #input {
   width: var(--search-w-expanded);
   max-height: 0;
   padding: 0;
-  color: var(--color-ink-1, var(--textPrimary));
+  color: var(--color-ink-1);
   transition:
     max-height 0.15s ease,
     visibility 0.15s ease,
@@ -359,16 +310,16 @@ html[dir="rtl"] #search #result ul > * {
   align-items: center;
   gap: 10px;
   padding: 6px 8px;
-  border-radius: var(--radius-md, 8px);
-  color: var(--color-ink-1, #18181b);
+  border-radius: var(--radius-md);
+  color: var(--color-ink-1);
   text-decoration: none;
   transition: background-color 0.08s ease;
 }
 
 #search .search-result-row:hover,
 #search .search-result-row:focus-visible {
-  background: var(--color-elevated, #f4f4f5);
-  color: var(--color-ink-1, #18181b);
+  background: var(--color-elevated);
+  color: var(--color-ink-1);
   outline: none;
 }
 
@@ -376,7 +327,7 @@ html[dir="rtl"] #search #result ul > * {
 #search .search-result-icon {
   width: 28px;
   height: 28px;
-  border-radius: var(--radius-md, 8px);
+  border-radius: var(--radius-md);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -395,17 +346,17 @@ html[dir="rtl"] #search #result ul > * {
   font-size: 13px;
   font-weight: 500;
   line-height: 1.25;
-  color: var(--color-ink-1, #18181b);
+  color: var(--color-ink-1);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 #search .search-result-path {
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   font-size: 11px;
   line-height: 1.3;
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -418,58 +369,62 @@ html[dir="rtl"] #search #result ul > * {
   align-items: center;
   gap: 8px;
   padding: 28px 16px;
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
   font-size: 12.5px;
 }
 
-#search .boxes {
-  border: 1px solid var(--borderPrimary);
-  border-radius: var(--radius-md);
-  background: var(--surfacePrimary);
-  margin: 1em 0;
-}
-
-#search .boxes h3 {
-  margin: 0;
-  font-weight: 600;
-  font-size: 0.95em;
-  color: var(--textSecondary);
-  padding: 0.5em 0.75em;
-}
-
-html[dir="rtl"] #search .boxes h3 {
-  text-align: right;
-}
-
-#search .boxes > div {
+/* Saved searches (4.0 5.3): tips while empty, and the save row. */
+#search .search-tips {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.75em;
-  padding: 0.5em 0.75em 0.75em;
+  align-items: center;
+  gap: 5px;
+  padding: 8px;
 }
 
-#search .boxes > div > div {
-  background: var(--accent);
-  color: #fff;
-  text-align: center;
-  width: 10em;
-  padding: 1em;
-  cursor: pointer;
-  flex-grow: 1;
-  border-radius: var(--radius-md);
-  transition: 0.15s ease background;
+#search .search-tips__title {
+  font-size: 11.5px;
+  color: var(--color-ink-3);
+  margin-right: 2px;
 }
 
-#search .boxes > div > div:hover {
-  background: var(--accent-strong);
+#search .search-tips__example {
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--color-line);
+  background: var(--color-surface);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--color-ink-2);
 }
 
-#search .boxes p {
-  margin: 0.5em 0 0;
+#search .search-tips__example:hover {
+  border-color: var(--color-accent);
+  color: var(--color-ink-1);
 }
 
-#search .boxes svg {
-  color: #fff !important;
-  width: 2.5em;
-  height: 2.5em;
+#search .search-save {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 4px;
+  padding: 7px 8px;
+  border-top: 1px solid var(--color-line);
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--color-accent-ink);
+  text-align: left;
+}
+
+#search .search-save:hover {
+  background: var(--color-elevated);
+}
+
+#search .search-save__hint {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--color-ink-3);
 }

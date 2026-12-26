@@ -9,8 +9,8 @@ const disableExternal: boolean = window.FileBrowser.DisableExternal;
 const disableUsedPercentage: boolean = window.FileBrowser.DisableUsedPercentage;
 const baseURL: string = window.FileBrowser.BaseURL;
 const staticURL: string = window.FileBrowser.StaticURL;
-const recaptcha: string = window.FileBrowser.ReCaptcha;
-const recaptchaKey: string = window.FileBrowser.ReCaptchaKey;
+const recaptcha: boolean = window.FileBrowser.ReCaptcha;
+const recaptchaKey: string = window.FileBrowser.ReCaptchaKey ?? "";
 const signup: boolean = window.FileBrowser.Signup;
 const version: string = window.FileBrowser.Version;
 // PNG brand marks used by the sidebar/drawer top-left glyph and the login
@@ -48,6 +48,17 @@ const hideLoginButton = window.FileBrowser.HideLoginButton;
 // flip this flag, and every Extract trigger surface checks it before
 // rendering so a disabled instance shows zero broken affordances.
 const unzipEnabled: boolean = window.FileBrowser.UnzipEnabled ?? true;
+// 4.0 3.6: the photo map (off with --mapTiles=off).
+const mapEnabled: boolean = window.FileBrowser.MapEnabled ?? false;
+// 4.0 4.1: drop-box shares (admins can turn them off in Global settings).
+// 4.0 4.1: drop-box links are off until an admin allows them.
+const uploadSharesEnabled: boolean = window.FileBrowser.UploadShares ?? false;
+// 4.0 4.5: OpenID Connect single sign-on.
+const ssoName: string = window.FileBrowser.SSOName ?? "";
+const passwordLogin: boolean = window.FileBrowser.PasswordLogin ?? true;
+// 4.0 5.4: admin cap on simultaneous uploads per user (1–10).
+const uploadConcurrencyMax: number =
+  window.FileBrowser.UploadConcurrencyMax || 10;
 // #3: on-demand video transcoding. True only when the server has ffmpeg.
 // The player attempts the transcode fallback (on a native playback error)
 // only when this is set; otherwise it goes straight to the download card.
@@ -83,6 +94,11 @@ export {
   tusEndpoint,
   hideLoginButton,
   unzipEnabled,
+  mapEnabled,
+  uploadSharesEnabled,
+  ssoName,
+  passwordLogin,
+  uploadConcurrencyMax,
   transcodeEnabled,
   repoUrl,
 };

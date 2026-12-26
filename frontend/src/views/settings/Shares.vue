@@ -42,24 +42,18 @@
               </a>
             </div>
             <div class="shares-card__actions">
-              <button
-                type="button"
-                class="shares-icon-btn"
-                title="Copy link"
-                aria-label="Copy link"
+              <UiIconButton
+                icon="clipboard"
+                label="Copy link"
+                size="sm"
                 @click="copyToClipboard(buildLink(link))"
-              >
-                <Icon name="clipboard" :size="13" />
-              </button>
-              <button
-                type="button"
-                class="shares-icon-btn shares-icon-btn--danger"
-                title="Revoke"
-                aria-label="Revoke"
+              />
+              <UiIconButton
+                icon="trash-2"
+                label="Revoke"
+                size="sm"
                 @click="deleteLink(link)"
-              >
-                <Icon name="trash-2" :size="13" />
-              </button>
+              />
             </div>
           </div>
 
@@ -76,14 +70,18 @@
           <div class="shares-card__meta">
             <span class="shares-meta-chip">
               <Icon name="clock-3" :size="11" />
-              <span v-if="link.expire !== 0">
+              <span v-if="link.expire">
                 Expires {{ humanTime(link.expire) }}
               </span>
               <span v-else>Never expires</span>
             </span>
-            <span v-if="(link as any).password_hash" class="shares-meta-chip">
+            <span v-if="link.password_hash" class="shares-meta-chip">
               <Icon name="lock" :size="11" />
               Password protected
+            </span>
+            <span v-if="link.mode === 'upload'" class="shares-meta-chip">
+              <Icon name="inbox" :size="11" />
+              Upload only
             </span>
             <span
               v-if="authStore.user?.perm.admin && link.username"
@@ -92,6 +90,24 @@
               <Icon name="user" :size="11" />
               {{ link.username }}
             </span>
+            <span
+              v-if="link.maxDownloads"
+              class="shares-meta-chip"
+              :class="{ 'shares-meta-chip--done': api.isExhausted(link) }"
+            >
+              <Icon name="ticket" :size="11" />
+              {{
+                api.isExhausted(link)
+                  ? "Used up"
+                  : link.maxDownloads === 1
+                    ? "One-time"
+                    : `Limit ${link.maxDownloads}`
+              }}
+            </span>
+          </div>
+          <!-- 4.2: usage, live over the event stream. -->
+          <div class="shares-card__usage" data-testid="share-usage">
+            {{ api.usageSummary(link, humanTime, filesize) }}
           </div>
         </li>
       </ul>
@@ -100,6 +116,7 @@
 </template>
 
 <script setup lang="ts">
+import UiIconButton from "@/components/ui/UiIconButton.vue";
 import { computed, inject, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { useAuthStore } from "@/stores/auth";
@@ -107,10 +124,12 @@ import { useLayoutStore } from "@/stores/layout";
 import { share as api, users } from "@/api";
 import { copy } from "@/utils/clipboard";
 import dayjs from "dayjs";
+import { filesize } from "@/utils";
 
 import SettingsPage from "@/components/settings/SettingsPage.vue";
 import SettingsSection from "@/components/settings/SettingsSection.vue";
 import Icon from "@/components/Icon.vue";
+import { useServerEvents } from "@/composables/useServerEvents";
 
 const $showError = inject<IToastError>("$showError")!;
 const $showSuccess = inject<IToastSuccess>("$showSuccess")!;
@@ -120,6 +139,15 @@ const authStore = useAuthStore();
 const layoutStore = useLayoutStore();
 
 const links = ref<Share[]>([]);
+
+useServerEvents("share.accessed", (u) => {
+  const l = links.value.find((x) => x.hash === u.hash);
+  if (l) {
+    l.views = u.views;
+    l.downloads = u.downloads;
+    l.lastAccessAt = u.lastAccessAt;
+  }
+});
 
 const sectionDescription = computed(() =>
   links.value.length === 0
@@ -198,9 +226,9 @@ const buildLink = (share: Share) => api.getShareURL(share);
 }
 
 .shares-card {
-  border: 1px solid var(--color-line, #ececec);
-  border-radius: 10px;
-  background: var(--color-canvas, #fafaf9);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-canvas);
   padding: 12px;
 }
 
@@ -221,10 +249,10 @@ const buildLink = (share: Share) => api.getShareURL(share);
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   font-size: 12px;
   font-weight: 500;
-  color: var(--color-ink-1, #18181b);
+  color: var(--color-ink-1);
   text-decoration: none;
   max-width: 100%;
   white-space: nowrap;
@@ -233,13 +261,13 @@ const buildLink = (share: Share) => api.getShareURL(share);
 }
 
 .shares-card__path:hover {
-  color: var(--color-accent, #6e72d9);
+  color: var(--color-accent-ink);
   text-decoration: underline;
 }
 
 .shares-card__path :deep(svg) {
   flex-shrink: 0;
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
 }
 
 .shares-card__actions {
@@ -248,50 +276,22 @@ const buildLink = (share: Share) => api.getShareURL(share);
   flex-shrink: 0;
 }
 
-.shares-icon-btn {
-  width: 28px;
-  height: 28px;
-  border-radius: 6px;
-  border: 1px solid var(--color-line, #ececec);
-  background: var(--color-surface, #fff);
-  color: var(--color-ink-2, #52525b);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition:
-    background-color 0.1s ease,
-    color 0.1s ease,
-    border-color 0.1s ease;
-}
-
-.shares-icon-btn:hover:not(:disabled) {
-  background: var(--color-elevated, #f4f4f5);
-  color: var(--color-ink-1, #18181b);
-}
-
-.shares-icon-btn--danger:hover:not(:disabled) {
-  background: var(--status-danger-soft);
-  color: var(--status-danger);
-  border-color: var(--status-danger-ring);
-}
-
 .shares-card__url {
   width: 100%;
   height: 28px;
   padding: 0 8px;
-  border: 1px solid var(--color-line, #ececec);
-  border-radius: 6px;
-  background: var(--color-surface, #fff);
-  font-family: var(--font-mono, monospace);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  font-family: var(--font-mono);
   font-size: 11.5px;
-  color: var(--color-ink-2, #52525b);
+  color: var(--color-ink-2);
   outline: none;
 }
 
 .shares-card__url:focus {
-  border-color: var(--color-accent, #6e72d9);
-  box-shadow: 0 0 0 3px var(--color-accent-ring, rgba(110, 114, 217, 0.3));
+  border-color: var(--color-accent);
+  box-shadow: var(--focus-halo);
 }
 
 .shares-card__meta {
@@ -306,15 +306,26 @@ const buildLink = (share: Share) => api.getShareURL(share);
   align-items: center;
   gap: 4px;
   padding: 1px 8px;
-  border-radius: 999px;
-  background: var(--color-elevated, #f4f4f5);
-  color: var(--color-ink-2, #52525b);
+  border-radius: var(--radius-full);
+  background: var(--color-elevated);
+  color: var(--color-ink-2);
   font-size: 11px;
   font-weight: 500;
 }
 
+.shares-meta-chip--done {
+  background: var(--status-danger-soft);
+  color: var(--status-danger);
+}
+
+.shares-card__usage {
+  font-size: 11px;
+  color: var(--color-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
 .shares-meta-chip :deep(svg) {
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
 }
 
 /* Empty state */
@@ -330,9 +341,9 @@ const buildLink = (share: Share) => api.getShareURL(share);
 .shares-empty__icon {
   width: 44px;
   height: 44px;
-  border-radius: 12px;
-  background: var(--color-elevated, #f4f4f5);
-  color: var(--color-ink-3, #a1a1aa);
+  border-radius: var(--radius-lg);
+  background: var(--color-elevated);
+  color: var(--color-ink-3);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -342,12 +353,12 @@ const buildLink = (share: Share) => api.getShareURL(share);
 .shares-empty__title {
   font-size: 13.5px;
   font-weight: 600;
-  color: var(--color-ink-1, #18181b);
+  color: var(--color-ink-1);
 }
 
 .shares-empty__hint {
   font-size: 12px;
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
   max-width: 300px;
   line-height: 1.45;
 }

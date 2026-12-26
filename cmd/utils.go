@@ -18,9 +18,9 @@ import (
 	"github.com/spf13/viper"
 	yaml "gopkg.in/yaml.v3"
 
-	"github.com/csummers-dev/vitrine/v3/settings"
-	"github.com/csummers-dev/vitrine/v3/storage"
-	"github.com/csummers-dev/vitrine/v3/storage/bolt"
+	"github.com/csummers-dev/vitrine/v4/settings"
+	"github.com/csummers-dev/vitrine/v4/storage"
+	"github.com/csummers-dev/vitrine/v4/storage/bolt"
 )
 
 const databasePermissions = 0640
@@ -185,6 +185,13 @@ func withViperAndStore(fn func(cmd *cobra.Command, args []string, v *viper.Viper
 
 		storage, err := bolt.NewStorage(db)
 		if err != nil {
+			return err
+		}
+
+		// Upgrade an older database before anything reads it (4.0 Phase
+		// 7.2). The original is backed up first; a failure stops here
+		// with the backup's path in the message.
+		if _, err := bolt.Migrate(db, path, bolt.Migrations, log.Printf); err != nil {
 			return err
 		}
 

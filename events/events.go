@@ -164,6 +164,47 @@ type ShareRevoked struct {
 
 func (ShareRevoked) Type() string { return "share.revoked" }
 
+// ShareAccessed reports new usage counts for a share link (4.0 Phase 4.2):
+// published at most about once a second per link, after the counts are
+// saved. UserID is the link's owner, so open tabs can update live. The
+// audit log ignores it (the counts live on the link) and webhooks don't
+// send it.
+type ShareAccessed struct {
+	Base
+	Path         string `json:"path"`
+	ShareID      string `json:"shareId"`
+	Views        int64  `json:"views"`
+	Downloads    int64  `json:"downloads"`
+	LastAccessAt int64  `json:"lastAccessAt"`
+}
+
+func (ShareAccessed) Type() string { return "share.accessed" }
+
+// ShareUploaded fires when a visitor adds a file through a drop-box share
+// (4.0 Phase 4.1). UserID is the link's owner; Uploader is the name the
+// visitor typed (may be empty). A FileUploaded event is published too, so
+// webhooks and live listings see the new file.
+type ShareUploaded struct {
+	Base
+	ShareID  string `json:"shareId"`
+	Path     string `json:"path"`
+	Size     int64  `json:"size"`
+	Uploader string `json:"uploader,omitempty"`
+}
+
+func (ShareUploaded) Type() string { return "share.uploaded" }
+
+// TwoFactorChanged records a change to a user's second factor (4.0 Phase
+// 4.4). Action is "enabled", "disabled", "reset" (by an admin; UserID is the
+// admin) or "recovery-used". TargetUserID is whose factor changed.
+type TwoFactorChanged struct {
+	Base
+	Action       string `json:"action"`
+	TargetUserID uint   `json:"targetUserId"`
+}
+
+func (TwoFactorChanged) Type() string { return "user.2fa" }
+
 // UserLoggedIn fires after a successful login.
 type UserLoggedIn struct {
 	Base
@@ -192,6 +233,22 @@ type SettingsChanged struct {
 }
 
 func (SettingsChanged) Type() string { return "settings.changed" }
+
+// FilesChanged reports that entries in Dir changed on disk, whoever changed
+// them: vitrine itself, a downloader, an SMB client or the host shell. It comes
+// from the file watcher (package fswatch), one event per affected user, with
+// Dir relative to that user's scope. Names lists the changed entries; empty
+// means "refresh the whole folder" (e.g. a polled change).
+//
+// This is a high-volume signal, so the audit log ignores it and webhooks
+// don't send it.
+type FilesChanged struct {
+	Base
+	Dir   string   `json:"dir"`
+	Names []string `json:"names,omitempty"`
+}
+
+func (FilesChanged) Type() string { return "files.changed" }
 
 // ── Subscriber registry ─────────────────────────────────────────────
 

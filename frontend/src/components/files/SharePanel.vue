@@ -62,6 +62,31 @@
                 <Icon name="lock" :size="10" />
                 Password
               </span>
+              <span
+                v-if="link.mode === 'upload'"
+                class="share-card__badge"
+                data-testid="share-badge-upload"
+              >
+                <Icon name="inbox" :size="10" />
+                Upload only
+              </span>
+              <span
+                v-if="link.maxDownloads"
+                class="share-card__badge"
+                :class="{ 'share-card__badge--done': isExhausted(link) }"
+              >
+                <Icon name="ticket" :size="10" />
+                {{
+                  isExhausted(link)
+                    ? "Used up"
+                    : link.maxDownloads === 1
+                      ? "One-time"
+                      : `${link.maxDownloads} downloads`
+                }}
+              </span>
+            </div>
+            <div class="share-card__usage" data-testid="share-usage">
+              {{ usageSummary(link, humanTime, filesize) }}
             </div>
           </li>
         </ul>
@@ -72,36 +97,104 @@
         <div class="share-section__title">
           {{ links.length === 0 ? "Create a share link" : "Add another link" }}
         </div>
+        <!-- Phase 6, 6.2: app controls throughout (no native selects). -->
         <div class="share-field">
-          <label class="share-field__label">Expires after</label>
+          <span id="share-expire-label" class="share-field__label"
+            >Expires after</span
+          >
           <div class="share-field__expire">
-            <input
-              v-model.number="time"
+            <UiTextField
+              class="share-field__num"
               type="number"
-              min="0"
-              max="2147483647"
-              class="share-input share-input--num"
+              inputmode="numeric"
+              aria-label="Expires after"
+              :model-value="String(time)"
+              @update:model-value="
+                (v: string) => (time = Math.max(0, Number(v) || 0))
+              "
               @keyup.enter="onCreate"
             />
-            <select v-model="unit" class="share-input share-input--select">
-              <option value="seconds">seconds</option>
-              <option value="minutes">minutes</option>
-              <option value="hours">hours</option>
-              <option value="days">days</option>
-            </select>
+            <UiSelect
+              v-model="unit"
+              class="share-field__unit"
+              aria-label="Unit"
+              :options="UNITS"
+            />
           </div>
           <div class="share-field__hint">Leave 0 for a permanent link.</div>
         </div>
+        <!-- 4.1: folders can also be shared as a drop-box. Phase 6, 5.5: a
+             segmented control; "Upload only" stays visible when the server
+             has file requests turned off, disabled, with the reason. -->
+        <div v-if="canDropBox" class="share-field">
+          <span id="share-kind-label" class="share-field__label"
+            >Link type</span
+          >
+          <UiSegmented
+            v-model="mode"
+            :options="linkTypes"
+            aria-label="Link type"
+            size="sm"
+            data-testid="share-link-type"
+          />
+          <div v-if="!uploadSharesEnabled" class="share-field__hint">
+            Upload only: turned off on this server.
+            <router-link
+              v-if="isAdmin"
+              to="/settings/global"
+              class="share-link"
+              @click="onCancel"
+              >Turn on in Global settings</router-link
+            >
+          </div>
+          <div v-else-if="mode === 'upload'" class="share-field__hint">
+            People with the link can add files to this folder but can't see or
+            download what's in it.
+          </div>
+        </div>
+        <template v-if="mode === 'upload'">
+          <div class="share-field">
+            <UiSelect
+              v-model="maxFileSize"
+              label="Largest file"
+              :options="MAX_FILE"
+            />
+          </div>
+          <div class="share-field">
+            <UiSelect
+              v-model="maxTotalSize"
+              label="Total for this link"
+              :options="MAX_TOTAL"
+            />
+          </div>
+          <div class="share-field">
+            <UiTextField
+              v-model.trim="allowedExts"
+              label="Allowed file types (optional)"
+              placeholder="e.g. jpg, png, pdf"
+            />
+          </div>
+          <UiCheckbox
+            v-model="perUploaderFolder"
+            class="share-check"
+            label="Put each person's files in a folder named after them"
+          />
+        </template>
+        <div class="share-field" v-if="mode !== 'upload'">
+          <UiSelect
+            v-model="maxDownloads"
+            label="Download limit"
+            hint="The link stops working once it has been downloaded this many times. Previews count too."
+            :options="DOWNLOAD_LIMITS"
+          />
+        </div>
         <div class="share-field">
-          <label class="share-field__label">
-            Password
-            <span class="share-field__label-hint">(optional)</span>
-          </label>
-          <input
+          <UiTextField
             v-model.trim="password"
             type="password"
+            label="Password (optional)"
             placeholder="Leave blank for no password"
-            class="share-input"
+            autocomplete="new-password"
             @keyup.enter="onCreate"
           />
         </div>
@@ -112,32 +205,25 @@
       <!-- Copy the item's in-app path to the clipboard. Pushed to the far
            left (margin-right:auto) so it reads as a utility, separate from
            the Close / Create flow on the right. -->
-      <button
-        type="button"
-        class="share-btn share-btn--ghost share-btn--copy-path"
+      <UiButton
+        variant="ghost"
+        size="sm"
+        class="share-btn--copy-path"
+        :icon="copiedPath ? 'check' : 'copy'"
         :disabled="!targetPath"
         :title="copiedPath ? 'Copied!' : 'Copy the file path to the clipboard'"
         @click="copyPath"
+        >{{ copiedPath ? "Copied" : "Copy path" }}</UiButton
       >
-        <Icon :name="copiedPath ? 'check' : 'copy'" :size="13" />
-        {{ copiedPath ? "Copied" : "Copy path" }}
-      </button>
-      <button
-        type="button"
-        class="share-btn share-btn--ghost"
-        @click="onCancel"
-      >
-        Close
-      </button>
-      <button
-        type="button"
-        class="share-btn share-btn--primary"
-        :disabled="loading"
+      <UiButton size="sm" @click="onCancel">Close</UiButton>
+      <UiButton
+        size="sm"
+        variant="primary"
+        icon="link"
+        :loading="loading"
         @click="onCreate"
+        >Create link</UiButton
       >
-        <Icon name="link" :size="13" />
-        Create link
-      </button>
     </template>
   </SlideOver>
 </template>
@@ -151,6 +237,16 @@ import { copy as copyToClip } from "@/utils/clipboard";
 import dayjs from "dayjs";
 import SlideOver from "@/components/SlideOver.vue";
 import Icon from "@/components/Icon.vue";
+import UiSegmented from "@/components/ui/UiSegmented.vue";
+import UiButton from "@/components/ui/UiButton.vue";
+import UiCheckbox from "@/components/ui/UiCheckbox.vue";
+import UiSelect from "@/components/ui/UiSelect.vue";
+import UiTextField from "@/components/ui/UiTextField.vue";
+import { useServerEvents } from "@/composables/useServerEvents";
+import { isExhausted, usageSummary } from "@/api/share";
+import { uploadSharesEnabled } from "@/utils/constants";
+import { useAuthStore } from "@/stores/auth";
+import { filesize } from "@/utils";
 
 // The backend's /api/share endpoint returns an array of shares — the API
 // helper in share.ts is typed as `Share` (singular), so we widen here.
@@ -175,12 +271,57 @@ const $showSuccess = inject<IToastSuccess>("$showSuccess")!;
 
 const route = useRoute();
 const fileStore = useFileStore();
+const authStore = useAuthStore();
 
 const links = ref<ShareLink[]>([]);
 const loading = ref<boolean>(false);
 const time = ref<number>(0);
 const unit = ref<"seconds" | "minutes" | "hours" | "days">("hours");
 const password = ref<string>("");
+const maxDownloads = ref<number>(0);
+// 4.1 drop-box options.
+const MB = 1024 * 1024;
+const GB = 1024 * MB;
+const UNITS = [
+  { value: "seconds" as const, label: "seconds" },
+  { value: "minutes" as const, label: "minutes" },
+  { value: "hours" as const, label: "hours" },
+  { value: "days" as const, label: "days" },
+];
+const MAX_FILE = [
+  { value: 0, label: "No limit" },
+  { value: 100 * MB, label: "100 MB" },
+  { value: GB, label: "1 GB" },
+  { value: 10 * GB, label: "10 GB" },
+];
+const MAX_TOTAL = [
+  { value: 0, label: "No limit" },
+  { value: GB, label: "1 GB" },
+  { value: 10 * GB, label: "10 GB" },
+  { value: 50 * GB, label: "50 GB" },
+];
+const DOWNLOAD_LIMITS = [
+  { value: 0, label: "Unlimited" },
+  { value: 1, label: "One-time link" },
+  { value: 5, label: "5 downloads" },
+  { value: 10, label: "10 downloads" },
+  { value: 25, label: "25 downloads" },
+];
+const mode = ref<"" | "upload">("");
+const maxFileSize = ref<number>(0);
+const maxTotalSize = ref<number>(0);
+const allowedExts = ref<string>("");
+const perUploaderFolder = ref<boolean>(false);
+
+// 4.2: usage counts update live while the panel is open.
+useServerEvents("share.accessed", (u) => {
+  const l = links.value.find((x) => x.hash === u.hash);
+  if (l) {
+    l.views = u.views;
+    l.downloads = u.downloads;
+    l.lastAccessAt = u.lastAccessAt;
+  }
+});
 
 const targetUrl = computed<string>(() => {
   if (props.override) return props.override.url;
@@ -209,6 +350,24 @@ const targetPath = computed<string>(() => {
   if (fileStore.selectedCount !== 1) return "";
   const item = fileStore.req?.items[fileStore.selected[0]];
   return item?.path ?? item?.url ?? "";
+});
+
+// Only folders can receive uploads, and only with create permission. When
+// the server has file requests off the choice still shows, disabled.
+const canDropBox = computed(
+  () => !!authStore.user?.perm.create && targetUrl.value.endsWith("/")
+);
+const isAdmin = computed(() => !!authStore.user?.perm.admin);
+const linkTypes = computed(() => [
+  { value: "" as const, label: "Download" },
+  {
+    value: "upload" as const,
+    label: "Upload only",
+    disabled: !uploadSharesEnabled,
+  },
+]);
+watch(canDropBox, (ok) => {
+  if (!ok || !uploadSharesEnabled) mode.value = "";
 });
 
 const title = computed(() =>
@@ -245,19 +404,34 @@ const loadLinks = async () => {
 const onCreate = async () => {
   if (!targetUrl.value) return;
   try {
-    const res = (await (time.value
-      ? shareApi.create(
-          targetUrl.value,
-          password.value,
-          String(time.value),
-          unit.value
-        )
-      : shareApi.create(targetUrl.value, password.value))) as ShareLink;
+    const upload =
+      mode.value === "upload"
+        ? {
+            maxFileSize: maxFileSize.value,
+            maxTotalSize: maxTotalSize.value,
+            allowedExtensions: allowedExts.value ? [allowedExts.value] : [],
+            perUploaderFolder: perUploaderFolder.value,
+          }
+        : undefined;
+    const res = (await shareApi.create(
+      targetUrl.value,
+      password.value,
+      time.value ? String(time.value) : "",
+      time.value ? unit.value : "hours",
+      upload ? 0 : maxDownloads.value,
+      upload
+    )) as ShareLink;
     links.value.push(res);
     sortLinks();
     time.value = 0;
     unit.value = "hours";
     password.value = "";
+    maxDownloads.value = 0;
+    mode.value = "";
+    maxFileSize.value = 0;
+    maxTotalSize.value = 0;
+    allowedExts.value = "";
+    perUploaderFolder.value = false;
     $showSuccess("Share link created");
   } catch (e) {
     if (e instanceof Error) $showError(e);
@@ -358,7 +532,7 @@ watch(
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
   margin-bottom: 8px;
 }
 
@@ -373,9 +547,9 @@ watch(
 }
 
 .share-card {
-  border: 1px solid var(--color-line, #ececec);
-  border-radius: 10px;
-  background: var(--color-surface, #fff);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
   padding: 10px;
 }
 
@@ -390,27 +564,27 @@ watch(
   min-width: 0;
   height: 28px;
   padding: 0 8px;
-  border: 1px solid var(--color-line, #ececec);
-  border-radius: 6px;
-  background: var(--color-canvas, #fafaf9);
-  font-family: var(--font-mono, monospace);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
+  background: var(--color-canvas);
+  font-family: var(--font-mono);
   font-size: 11.5px;
-  color: var(--color-ink-1, #18181b);
+  color: var(--color-ink-1);
   outline: none;
 }
 
 .share-card__link:focus {
-  border-color: var(--color-accent, #6e72d9);
-  box-shadow: 0 0 0 3px var(--color-accent-ring, rgba(110, 114, 217, 0.3));
+  border-color: var(--color-accent);
+  box-shadow: var(--focus-halo);
 }
 
 .share-icon-btn {
   width: 28px;
   height: 28px;
-  border-radius: 6px;
-  border: 1px solid var(--color-line, #ececec);
-  background: var(--color-surface, #fff);
-  color: var(--color-ink-2, #52525b);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-line);
+  background: var(--color-surface);
+  color: var(--color-ink-2);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -423,8 +597,8 @@ watch(
 }
 
 .share-icon-btn:hover:not(:disabled) {
-  background: var(--color-elevated, #f4f4f5);
-  color: var(--color-ink-1, #18181b);
+  background: var(--color-elevated);
+  color: var(--color-ink-1);
 }
 
 .share-icon-btn:disabled {
@@ -444,7 +618,7 @@ watch(
   flex-wrap: wrap;
   gap: 8px;
   font-size: 11px;
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
 }
 
 .share-card__expires {
@@ -458,10 +632,32 @@ watch(
   align-items: center;
   gap: 4px;
   padding: 1px 6px;
-  border-radius: 999px;
-  background: var(--color-elevated, #f4f4f5);
-  color: var(--color-ink-2, #52525b);
+  border-radius: var(--radius-full);
+  background: var(--color-elevated);
+  color: var(--color-ink-2);
   font-weight: 500;
+}
+
+.share-card__badge--done {
+  background: var(--status-danger-soft);
+  color: var(--status-danger);
+}
+.share-kind,
+.share-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--color-ink-1);
+}
+.share-check {
+  margin-bottom: 14px;
+}
+.share-card__usage {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--color-ink-3);
+  font-variant-numeric: tabular-nums;
 }
 
 /* Create form */
@@ -473,13 +669,13 @@ watch(
   display: block;
   font-size: 12px;
   font-weight: 500;
-  color: var(--color-ink-1, #18181b);
+  color: var(--color-ink-1);
   margin-bottom: 6px;
 }
 
 .share-field__label-hint {
   font-weight: 400;
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
   margin-left: 4px;
 }
 
@@ -491,38 +687,7 @@ watch(
 .share-field__hint {
   margin-top: 4px;
   font-size: 11px;
-  color: var(--color-ink-3, #a1a1aa);
-}
-
-.share-input {
-  height: 32px;
-  padding: 0 10px;
-  border: 1px solid var(--color-line, #ececec);
-  border-radius: 6px;
-  background: var(--color-surface, #fff);
-  font: inherit;
-  font-size: 13px;
-  color: var(--color-ink-1, #18181b);
-  outline: none;
-  transition:
-    border-color 0.1s ease,
-    box-shadow 0.1s ease;
-  width: 100%;
-}
-
-.share-input:focus {
-  border-color: var(--color-accent, #6e72d9);
-  box-shadow: 0 0 0 3px var(--color-accent-ring, rgba(110, 114, 217, 0.3));
-}
-
-.share-input--num {
-  width: 100px;
-  flex-shrink: 0;
-}
-
-.share-input--select {
-  flex: 1;
-  cursor: pointer;
+  color: var(--color-ink-3);
 }
 
 /* States */
@@ -532,7 +697,7 @@ watch(
   justify-content: center;
   gap: 8px;
   padding: 40px 16px;
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
   font-size: 13px;
 }
 
@@ -550,7 +715,7 @@ watch(
 .share-btn {
   height: 30px;
   padding: 0 12px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   font-family: inherit;
   font-size: 13px;
   font-weight: 500;
@@ -566,30 +731,30 @@ watch(
 }
 
 .share-btn:focus-visible {
-  outline: 2px solid var(--color-accent-ring, rgba(110, 114, 217, 0.3));
+  outline: 2px solid var(--color-accent-ring);
   outline-offset: 1px;
 }
 
 .share-btn--ghost {
-  background: var(--color-surface, #fff);
-  border-color: var(--color-line, #ececec);
-  color: var(--color-ink-2, #52525b);
+  background: var(--color-surface);
+  border-color: var(--color-line);
+  color: var(--color-ink-2);
 }
 
 .share-btn--ghost:hover {
-  background: var(--color-elevated, #f4f4f5);
-  color: var(--color-ink-1, #18181b);
+  background: var(--color-elevated);
+  color: var(--color-ink-1);
 }
 
 .share-btn--primary {
   background: var(--accent-gradient);
-  border-color: var(--color-accent, #6e72d9);
-  color: white;
+  border-color: var(--color-accent);
+  color: var(--color-on-accent);
 }
 
 .share-btn--primary:hover:not(:disabled) {
   background: var(--accent-gradient-strong);
-  border-color: var(--color-accent-strong, #575cc7);
+  border-color: var(--color-accent-strong);
 }
 
 .share-btn:disabled {
@@ -600,5 +765,11 @@ watch(
 /* Copy-path utility sits at the far left, away from the Close/Create flow. */
 .share-btn--copy-path {
   margin-right: auto;
+}
+.share-link {
+  color: var(--color-accent-ink);
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 </style>

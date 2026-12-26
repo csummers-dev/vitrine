@@ -126,6 +126,14 @@
       @drop="onBodyDrop"
       @contextmenu="onPaneContextMenu"
     >
+      <!-- Opening another folder keeps the current one on screen, so say that
+           something is happening. -->
+      <div
+        v-if="panes.loading && panes.req"
+        class="compare-loading"
+        role="progressbar"
+        aria-label="Opening folder"
+      ></div>
       <ListingSkeleton
         v-if="panes.loading && !panes.req"
         mode="list"
@@ -157,22 +165,29 @@
         v-else-if="listRows.length === 0 && !inlineNewKindB"
         icon="folder-open"
         title="Empty folder"
-        message="This folder has no items."
+        hint="This folder has no items."
       />
 
-      <div v-else class="fb-listing list compare-listing">
+      <div
+        v-else
+        class="fb-listing list compare-listing"
+        role="grid"
+        aria-multiselectable="true"
+        aria-label="Files in the second pane"
+      >
         <!-- Column header (Name / Modified / Size) — reuses the global
              `.item.header` grid from listing.css (matched via `.fb-listing`),
              so the columns line up with the rows below. Sits above the scroller
              (sticky) rather than inside it, so it never scrolls away. -->
-        <div class="item header compare-colhead">
-          <div class="item__select">
+        <div class="item header compare-colhead" role="row">
+          <div class="item__select" role="columnheader">
             <div
               :class="[
                 'item__checkbox',
                 allSelectedB && 'item__checkbox--checked',
               ]"
               role="checkbox"
+              :aria-label="allSelectedB ? 'Deselect all' : 'Select all'"
               :aria-checked="allSelectedB"
               tabindex="0"
               :title="allSelectedB ? 'Deselect all' : 'Select all'"
@@ -190,8 +205,17 @@
           <p
             :class="{ active: sortBy === 'name' }"
             class="name"
-            role="button"
+            role="columnheader"
+            :aria-sort="
+              sortBy === 'name'
+                ? sortAsc
+                  ? 'ascending'
+                  : 'descending'
+                : 'none'
+            "
             tabindex="0"
+            @keydown.enter.prevent="setSort('name')"
+            @keydown.space.prevent="setSort('name')"
             title="Sort by name"
             aria-label="Sort by name"
             @click="setSort('name')"
@@ -202,8 +226,17 @@
           <p
             :class="{ active: sortBy === 'modified' }"
             class="modified"
-            role="button"
+            role="columnheader"
+            :aria-sort="
+              sortBy === 'modified'
+                ? sortAsc
+                  ? 'ascending'
+                  : 'descending'
+                : 'none'
+            "
             tabindex="0"
+            @keydown.enter.prevent="setSort('modified')"
+            @keydown.space.prevent="setSort('modified')"
             title="Sort by modified date"
             aria-label="Sort by modified date"
             @click="setSort('modified')"
@@ -214,8 +247,17 @@
           <p
             :class="{ active: sortBy === 'size' }"
             class="size"
-            role="button"
+            role="columnheader"
+            :aria-sort="
+              sortBy === 'size'
+                ? sortAsc
+                  ? 'ascending'
+                  : 'descending'
+                : 'none'
+            "
             tabindex="0"
+            @keydown.enter.prevent="setSort('size')"
+            @keydown.space.prevent="setSort('size')"
             title="Sort by size"
             aria-label="Sort by size"
             @click="setSort('size')"
@@ -223,20 +265,23 @@
             <span>Size</span>
             <Icon :name="colIcon('size')" />
           </p>
-          <div class="header__actions"></div>
+          <div class="header__actions" role="presentation"></div>
         </div>
         <!-- Inline new folder / file (#6): one-row input at the top of the list,
              scoped to pane B's folder. Mirrors pane A's placement (below the
              column header, above the rows). -->
-        <div v-if="inlineNewKindB" @click.stop>
-          <InlineNewItem :kind="inlineNewKindB" :target="paneNewTarget" />
+        <div v-if="inlineNewKindB" role="row" @click.stop>
+          <div role="gridcell" class="listing-grid-role">
+            <InlineNewItem :kind="inlineNewKindB" :target="paneNewTarget" />
+          </div>
         </div>
         <RecycleScroller
           ref="scrollerRef"
+          v-quiet-resize
           class="compare-scroller"
           :items="listRows"
           :item-size="null"
-          :min-item-size="40"
+          :min-item-size="44"
           key-field="id"
           :buffer="320"
           v-slot="{ item: row }"
@@ -273,7 +318,11 @@
           aria-label="Home"
           @click="navigateB('/files/', true)"
         >
-          <Icon name="house" :size="14" class="text-[var(--color-accent)]" />
+          <Icon
+            name="house"
+            :size="14"
+            class="text-[var(--color-accent-ink)]"
+          />
         </button>
         <template v-for="(seg, i) in segments" :key="seg.url">
           <Icon name="chevron-right" :size="12" class="compare-crumb-sep" />
@@ -402,6 +451,8 @@
 </template>
 
 <script setup lang="ts">
+import { useRootLabel } from "@/composables/useRootLabel";
+import { vQuietResize } from "@/utils/quietResizeObserver";
 import {
   computed,
   nextTick,
@@ -444,6 +495,7 @@ import { pressStartedOnEmptyListing } from "@/utils/listingPress";
 import { copy as copyToClipboard } from "@/utils/clipboard";
 import * as upload from "@/utils/upload";
 import { files as api } from "@/api";
+import { startDownload } from "@/utils/download";
 import { isExtractable } from "@/utils/archive";
 import { unzipEnabled } from "@/utils/constants";
 import urlUtil from "@/utils/url";
@@ -644,7 +696,10 @@ const sortMenuItems = computed<MenuItem[]>(() => [
 
 // Current-folder details for the compact header (Request: header should carry
 // the same kind of info pane A's hero does — name + item count).
-const folderName = computed(() => panes.req?.name || "Home");
+const { rootLabel } = useRootLabel();
+const folderName = computed(
+  () => panes.req?.name || rootLabel.value || "My files"
+);
 const itemCount = computed(() => panes.req?.items?.length ?? 0);
 
 // Bottom breadcrumb: when the path overflows the bar it scrolls horizontally
@@ -1163,8 +1218,13 @@ const extractSelection = () => {
 const downloadSelection = () => {
   const items = selectionItems();
   if (items.length === 0) return;
-  if (items.length === 1 && !items[0].isDir) api.download(null, items[0].url);
-  else api.download("zip", ...items.map((i) => i.url));
+  startDownload({
+    file:
+      items.length === 1 && !items[0].isDir
+        ? () => api.download(null, items[0].url)
+        : undefined,
+    archive: (format) => api.download(format, ...items.map((i) => i.url)),
+  });
 };
 
 const clearSelection = () => {
@@ -1351,7 +1411,7 @@ onBeforeUnmount(() => {
   min-width: 0;
   min-height: 0;
   flex: 1 1 0;
-  border-left: 1px solid var(--color-line, #ececec);
+  border-left: 1px solid var(--color-line);
   position: relative;
 }
 /* Active-pane affordance: the ONLY indicator is the header (tint + accent
@@ -1365,18 +1425,18 @@ onBeforeUnmount(() => {
    split-only header shares one source of truth. Only the pane-B-specific active
    tint stays scoped here (pane A uses `.fb-primary--active`). */
 .compare-pane--active .compare-head {
-  background: var(--color-accent-soft, rgba(110, 114, 217, 0.06));
+  background: var(--color-accent-soft);
   /* Accent underline so the active pane reads clearly from its header alone
      (the edge ring was removed). Inset shadow → no layout shift. */
-  box-shadow: inset 0 -2px 0 0 var(--color-accent, #6e72d9);
+  box-shadow: var(--underline-accent);
 }
 /* Parent spring-load drop target (#18): dragging a selection onto pane B's
    header navigates up a folder. Matches pane A's `.compare-head--drop`. The
    accent ring wins over the active-pane underline while a drag hovers. */
 .compare-head--drop,
 .compare-pane--active .compare-head--drop {
-  background: var(--color-accent-soft, rgba(110, 114, 217, 0.08));
-  box-shadow: inset 0 0 0 2px var(--color-accent, #6e72d9);
+  background: var(--color-accent-soft);
+  box-shadow: var(--ring-accent-inset);
 }
 
 /* Per-pane breadcrumb at the bottom of pane B (Request #3). Mirrors pane A's
@@ -1395,9 +1455,9 @@ onBeforeUnmount(() => {
   min-width: 0;
   max-width: 100%;
   padding: 4px 10px;
-  border: 1px solid var(--color-line, #ececec);
-  border-radius: 8px;
-  background: var(--color-surface, #fff);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
@@ -1416,12 +1476,12 @@ onBeforeUnmount(() => {
   min-width: 0;
   max-width: 200px;
   padding: 3px 7px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   border: 0;
   background: transparent;
   font: inherit;
   font-size: 12.5px;
-  color: var(--color-ink-2, #52525b);
+  color: var(--color-ink-2);
   cursor: pointer;
   white-space: nowrap;
   overflow: hidden;
@@ -1441,16 +1501,16 @@ onBeforeUnmount(() => {
    last entry"). Keep it `flex-shrink: 0` like the rest (inherited from
    `.compare-foot__crumbs > *`) so the bar scrolls and the crumb stays visible. */
 .compare-crumb:hover {
-  background: var(--color-hover, rgba(24, 24, 27, 0.045));
-  color: var(--color-ink-1, #18181b);
+  background: var(--color-hover);
+  color: var(--color-ink-1);
 }
 .compare-crumb.is-current {
-  color: var(--color-ink-1, #18181b);
+  color: var(--color-ink-1);
   font-weight: 600;
   cursor: default;
 }
 .compare-crumb-sep {
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
   flex-shrink: 0;
 }
 
@@ -1472,12 +1532,12 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 3px;
   padding: 5px 6px 5px 12px;
-  border-radius: 999px;
-  background: var(--color-inverse-surface, #18181b);
-  color: #fff;
+  border-radius: var(--radius-full);
+  background: var(--color-inverse-surface);
+  color: var(--media-ink);
   box-shadow:
-    var(--shadow-lg, 0 10px 15px -3px rgba(0, 0, 0, 0.15)),
-    0 0 0 1px rgba(255, 255, 255, 0.05);
+    var(--shadow-lg),
+    0 0 0 1px var(--media-line);
   z-index: 6;
   max-width: calc(100% - 24px);
 }
@@ -1486,7 +1546,7 @@ onBeforeUnmount(() => {
   font-weight: 500;
   margin-right: 4px;
   white-space: nowrap;
-  color: #fff;
+  color: var(--media-ink);
 }
 .compare-pill__btn {
   width: 28px;
@@ -1494,7 +1554,7 @@ onBeforeUnmount(() => {
   border-radius: 50%;
   border: 0;
   background: transparent;
-  color: #fff;
+  color: var(--media-ink);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1504,14 +1564,54 @@ onBeforeUnmount(() => {
     color 0.12s ease;
 }
 .compare-pill__btn:hover {
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--media-hover);
 }
 .compare-pill__btn--danger:hover {
-  background: rgba(176, 96, 96, 0.2);
+  background: var(--status-danger-soft);
   color: var(--status-danger);
 }
 
+/* Only shows when a folder takes a moment, so quick ones don't flicker. */
+.compare-loading {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  z-index: 2;
+  overflow: hidden;
+  opacity: 0;
+  animation: compare-loading-in 0.2s 0.25s forwards;
+}
+.compare-loading::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 35%;
+  background: var(--color-accent);
+  animation: compare-loading-slide 1.1s ease-in-out infinite;
+}
+@keyframes compare-loading-in {
+  to {
+    opacity: 1;
+  }
+}
+@keyframes compare-loading-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .compare-loading::after {
+    width: 100%;
+    animation: none;
+  }
+}
 .compare-body {
+  position: relative;
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
@@ -1520,10 +1620,10 @@ onBeforeUnmount(() => {
 }
 /* Cross-pane drop affordance — a dashed accent frame while a drag hovers. */
 .compare-body--drop {
-  outline: 2px dashed var(--color-accent, #6e72d9);
+  outline: 2px dashed var(--color-accent);
   outline-offset: -4px;
-  border-radius: 8px;
-  background: var(--color-accent-soft, rgba(110, 114, 217, 0.06));
+  border-radius: var(--radius-md);
+  background: var(--color-accent-soft);
 }
 
 /* The `.fb-listing.list` container picks up the global row layout from
@@ -1552,7 +1652,7 @@ onBeforeUnmount(() => {
 .compare-divider {
   height: 1px;
   margin: 5px 12px;
-  background: var(--color-line, #ececec);
+  background: var(--color-line);
 }
 
 .compare-state {
@@ -1563,7 +1663,7 @@ onBeforeUnmount(() => {
   justify-content: center;
   gap: 8px;
   padding: 32px 16px;
-  color: var(--color-ink-3, #a1a1aa);
+  color: var(--color-ink-3);
   font-size: 13px;
   text-align: center;
 }
@@ -1581,16 +1681,16 @@ onBeforeUnmount(() => {
   margin-top: 2px;
   height: 30px;
   padding: 0 14px;
-  border-radius: 8px;
-  border: 1px solid var(--color-line, #ececec);
-  background: var(--color-surface, #fff);
-  color: var(--color-ink-2, #52525b);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-line);
+  background: var(--color-surface);
+  color: var(--color-ink-2);
   font: inherit;
   font-size: 12.5px;
   cursor: pointer;
 }
 .compare-retry:hover {
-  background: var(--color-elevated, #f4f4f5);
-  color: var(--color-ink-1, #18181b);
+  background: var(--color-elevated);
+  color: var(--color-ink-1);
 }
 </style>
