@@ -61,3 +61,15 @@ test("says when a transfer failed", async ({ app, fake }) => {
   await expect(dock).toContainText("no space left on device");
   await expect(dock).not.toContainText("complete");
 });
+
+// Used to appear only once some other transfer was running.
+test("shows a transfer that a restart interrupted", async ({ app, fake }) => {
+  fake.jobs.push(job({ status: "interrupted", retryable: true }));
+  await app.reload();
+  const dock = app.getByRole("region", { name: "File transfers" });
+  await expect(dock).toContainText("Transfers stopped");
+  await expect(dock).toContainText("Interrupted — server restarted");
+  await expect(
+    dock.getByRole("button", { name: "Retry transfer" })
+  ).toBeVisible();
+});

@@ -116,7 +116,9 @@ type RevealJob = Pick<TransferJob, "status" | "createdAt" | "finishedAt">;
 /**
  * Whether a transfer row should be visible in the floating dock.
  *
- *   - failed / canceled → always (an error must never be silently hidden);
+ *   - failed / canceled / interrupted → always (an error must never be
+ *     silently hidden, and nothing re-checks the time below once no transfer
+ *     is active);
  *   - finished (completed) → reveal once its SERVER-measured span
  *     (`createdAt`→`finishedAt`, a single clock) clears the threshold — so an
  *     instant same-volume rename, which spans ~0ms, still doesn't flash;
@@ -134,7 +136,7 @@ export function isTransferRowVisible(
   now: number,
   revealMs: number = TRANSFER_REVEAL_MS
 ): boolean {
-  if (job.status === "failed" || job.status === "canceled") return true;
+  if (["failed", "canceled", "interrupted"].includes(job.status)) return true;
   const running = job.status === "running" || job.status === "queued";
   if (job.finishedAt && !running) {
     const created = Date.parse(job.createdAt);

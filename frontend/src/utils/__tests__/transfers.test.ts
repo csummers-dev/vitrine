@@ -447,6 +447,12 @@ describe("isTransferRowVisible for a running job", () => {
   });
 });
 
+it("always shows an interrupted transfer", () => {
+  const j = job({ status: "interrupted" });
+  expect(isTransferRowVisible(j, undefined, 1000)).toBe(true);
+  expect(isTransferRowVisible(j, 1000, 1000)).toBe(true);
+});
+
 describe("dockSummary", () => {
   const of = (...s: TransferJob["status"][]) =>
     dockSummary(s.map((status) => ({ status })));
