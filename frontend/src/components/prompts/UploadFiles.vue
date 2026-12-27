@@ -46,7 +46,7 @@
             v-if="!isComplete"
             type="button"
             class="upload-dock__btn upload-dock__btn--danger"
-            @click.stop="abortAll"
+            @click.stop="confirmingAbort = true"
             aria-label="Cancel all uploads"
             title="Cancel all uploads"
           >
@@ -156,6 +156,16 @@
       </Transition>
     </div>
   </Transition>
+  <ConfirmDialog
+    :open="confirmingAbort"
+    title="Cancel all uploads?"
+    message="Files that have already arrived stay. The rest are dropped."
+    confirm-label="Cancel uploads"
+    cancel-label="Keep uploading"
+    destructive
+    @confirm="abortAll"
+    @cancel="confirmingAbort = false"
+  />
 </template>
 
 <script setup lang="ts">
@@ -173,13 +183,13 @@
  *  - On completion the icon flips to a checkmark + the bar tints green
  *    for ~3 seconds before the card dismisses itself (via uploadStore
  *    clearing `activeUploads`).
- *  - Abort uses a confirm() instead of an in-card prompt — small enough
- *    flow that an extra Slide-over would be overkill, and confirm()
- *    bubbles to the OS-native dialog which is unmistakable.
+ *  - Cancelling everything asks first. The uploads go on meanwhile, and
+ *    the question goes away if they finish.
  *
  * Stats math (speed / ETA) is unchanged from the legacy version — only
  * the chrome was rebuilt.
  */
+import ConfirmDialog from "@/components/ConfirmDialog.vue";
 import Icon from "@/components/Icon.vue";
 import { removePrefix } from "@/api/utils";
 import { useFileStore } from "@/stores/file";
@@ -358,13 +368,17 @@ const toggle = () => {
   open.value = !open.value;
 };
 
+const confirmingAbort = ref(false);
+watch(isComplete, (done) => {
+  if (done) confirmingAbort.value = false;
+});
+
 const abortAll = () => {
-  if (confirm(t("upload.abortUpload"))) {
-    buttons.done("upload");
-    open.value = false;
-    uploadStore.abort();
-    fileStore.reload = true;
-  }
+  confirmingAbort.value = false;
+  buttons.done("upload");
+  open.value = false;
+  uploadStore.abort();
+  fileStore.reload = true;
 };
 </script>
 

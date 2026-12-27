@@ -114,7 +114,7 @@ func handleVideoPreview(
 	return 0, nil
 }
 
-// createVideoThumbnail extracts a 256² poster frame as JPEG bytes for a
+// createVideoThumbnail extracts a thumbSize poster frame as JPEG bytes for a
 // listing file. Concurrency-bounded (the semaphore is the generation
 // queue).
 func createVideoThumbnail(file *files.FileInfo) ([]byte, error) {
@@ -131,7 +131,7 @@ func createVideoThumbnail(file *files.FileInfo) ([]byte, error) {
 	return runFFmpegThumbnail(bin, file.RealPath(), file.Name)
 }
 
-// runFFmpegThumbnail invokes ffmpeg to produce a single 256² JPEG poster
+// runFFmpegThumbnail invokes ffmpeg to produce a single thumbSize JPEG poster
 // frame from inputPath. Time-bounded. Kept free of FileInfo/semaphore so
 // it's unit-testable against a real file. `label` is only used in errors.
 func runFFmpegThumbnail(bin, inputPath, label string) ([]byte, error) {
@@ -140,11 +140,11 @@ func runFFmpegThumbnail(bin, inputPath, label string) ([]byte, error) {
 
 	// `thumbnail` picks a representative frame from the opening ~100
 	// frames (skips black intros, needs no duration probe); scale + crop
-	// to a 256² fill so it matches the image-thumbnail dimensions exactly.
+	// to a thumbSize fill so it matches the image-thumbnail dimensions exactly.
 	cmd := exec.CommandContext(ctx, bin,
 		"-loglevel", "error",
 		"-i", inputPath,
-		"-vf", "thumbnail,scale=256:256:force_original_aspect_ratio=increase,crop=256:256",
+		"-vf", "thumbnail,"+ffmpegThumbFilter,
 		"-frames:v", "1",
 		"-f", "mjpeg",
 		"-q:v", "4",

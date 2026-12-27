@@ -29,7 +29,7 @@
           :href="repoUrl"
           target="_blank"
           rel="noopener noreferrer"
-          class="text-[11px] text-ink-3 hover:text-accent leading-tight truncate font-mono tabular transition-colors w-fit"
+          class="block text-[11px] text-ink-3 hover:text-accent leading-tight truncate font-mono tabular transition-colors w-fit"
           title="View source on GitHub"
         >
           v{{ version }}

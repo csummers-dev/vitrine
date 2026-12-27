@@ -106,7 +106,7 @@ func handleConvertedImagePreview(
 }
 
 // resizeConverted scales a full-size JPEG (from heif-convert) the way
-// ffmpeg would have: 256² fill for a thumbnail, else fit within
+// ffmpeg would have: thumbSize fill for a thumbnail, else fit within
 // convertBigSize.
 func resizeConverted(imgSvc ImgService, full []byte, thumb bool) ([]byte, error) {
 	if thumb {
@@ -121,7 +121,7 @@ func resizeConverted(imgSvc ImgService, full []byte, thumb bool) ([]byte, error)
 	return buf.Bytes(), nil
 }
 
-// convertImageToJPEG converts inputPath to a JPEG: a 256² fill for a
+// convertImageToJPEG converts inputPath to a JPEG: a thumbSize fill for a
 // thumbnail, else fitted within convertBigSize. ffmpeg is tried first, then
 // heif-convert (whose full-size output goes through `resize`).
 func convertImageToJPEG(inputPath, label string, thumb bool, resize func([]byte) ([]byte, error)) ([]byte, error) {
@@ -150,10 +150,13 @@ func convertImageToJPEG(inputPath, label string, thumb bool, resize func([]byte)
 	return nil, fmt.Errorf("%q: %w", label, errors.Join(errs...))
 }
 
+// ffmpegThumbFilter makes a square of thumbSize, cutting off what sticks out.
+var ffmpegThumbFilter = fmt.Sprintf("scale=%[1]d:%[1]d:force_original_aspect_ratio=increase,crop=%[1]d:%[1]d", thumbSize)
+
 // ffmpegScaleFilter is the -vf chain for a preview of the given kind.
 func ffmpegScaleFilter(thumb bool) string {
 	if thumb {
-		return "scale=256:256:force_original_aspect_ratio=increase,crop=256:256"
+		return ffmpegThumbFilter
 	}
 	// Fit within the box, never upscale.
 	return fmt.Sprintf("scale='min(%[1]d,iw)':'min(%[1]d,ih)':force_original_aspect_ratio=decrease", convertBigSize)

@@ -41,9 +41,6 @@
     "renameAll": "Rename all files (create a copy)",
     "singleDecision": "Decide for each conflicting file"
   },
-  "upload": {
-    "abortUpload": "Are you sure you wish to abort?"
-  },
   "errors": {
     "forbidden": "You don't have permissions to access this.",
     "internal": "Something really went wrong.",

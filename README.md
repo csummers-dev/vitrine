@@ -56,7 +56,7 @@ Self-hosted file management.
 - **Mobile** — Mobile design prioritized.
 - **Mobile upload / pull-to-refresh** — Upload from your camera roll; pull to refresh.
 
-[![Version](https://img.shields.io/badge/version-4.0.1-6e72d9?style=flat-square)](#)
+[![Version](https://img.shields.io/badge/version-4.0.2-6e72d9?style=flat-square)](#)
 [![Go](https://img.shields.io/badge/Go-1.26-00ADD8?style=flat-square&logo=go&logoColor=white)](#)
 [![Vue](https://img.shields.io/badge/Vue-3.5-42b883?style=flat-square&logo=vue.js&logoColor=white)](#)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript&logoColor=white)](#)
@@ -67,93 +67,103 @@ Self-hosted file management.
 ## Screenshots
 
 <p align="center">
-  <img src="docs/screenshots/hero.png" width="100%" alt="vitrine — gallery view" />
+  <img src="docs/screenshots/hero.png" width="100%" alt="A photo folder in the gallery view" />
+</p>
+
+### Browsing
+
+Lists, icons or a gallery, in light and dark, and two folders side by side.
+
+<p align="center">
+  <img src="docs/screenshots/listing-list-light.png" width="49%" alt="List view, light theme" />
+  <img src="docs/screenshots/listing-list-dark.png" width="49%" alt="List view, dark theme" />
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/listing-list-light.png" width="49%" alt="List view (light)" />
-  <img src="docs/screenshots/listing-list-dark.png" width="49%" alt="List view (dark)" />
+  <img src="docs/screenshots/listing-grid-light.png" width="49%" alt="Icons view, light theme" />
+  <img src="docs/screenshots/listing-grid-dark.png" width="49%" alt="Icons view, dark theme" />
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/listing-grid-light.png" width="49%" alt="Grid view (light)" />
-  <img src="docs/screenshots/listing-grid-dark.png" width="49%" alt="Grid view (dark)" />
+  <img src="docs/screenshots/listing-gallery-light.png" width="49%" alt="Gallery view, light theme" />
+  <img src="docs/screenshots/listing-gallery-dark.png" width="49%" alt="Gallery view, dark theme" />
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/listing-gallery-light.png" width="49%" alt="Gallery view (light)" />
-  <img src="docs/screenshots/listing-gallery-dark.png" width="49%" alt="Gallery view (dark)" />
+  <img src="docs/screenshots/split-view.png" width="49%" alt="Split view with two folders side by side" />
+  <img src="docs/screenshots/command-palette.png" width="49%" alt="Command palette finding files by name" />
+</p>
+
+### Viewers
+
+Most things open right in the browser.
+
+<p align="center">
+  <img src="docs/screenshots/preview-image.png" width="49%" alt="Photo with its camera details" />
+  <img src="docs/screenshots/preview-video.png" width="49%" alt="Video player" />
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/split-view.png" width="80%" alt="Split (dual-pane) view" />
+  <img src="docs/screenshots/album.png" width="49%" alt="A music folder shown as an album" />
+  <img src="docs/screenshots/preview-audio.png" width="49%" alt="Music player with cover art and tags" />
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/command-palette.png" width="80%" alt="Command palette (⌘K)" />
+  <img src="docs/screenshots/preview-epub.png" width="49%" alt="EPUB reader with the chapter list" />
+  <img src="docs/screenshots/preview-pdf.png" width="49%" alt="PDF viewer with page thumbnails" />
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/preview-image.png" width="80%" alt="Image preview with EXIF" />
+  <img src="docs/screenshots/preview-comic.png" width="49%" alt="Comic reader (CBZ and CBR)" />
+  <img src="docs/screenshots/slideshow.png" width="49%" alt="Full-screen slideshow" />
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/preview-video.png" width="80%" alt="Video preview" />
+  <img src="docs/screenshots/preview-markdown.png" width="49%" alt="Rendered Markdown" />
+  <img src="docs/screenshots/preview-text.png" width="49%" alt="Plain text" />
+</p>
+
+### Editing and tidying up
+
+<p align="center">
+  <img src="docs/screenshots/edit-image.png" width="49%" alt="Image editor: rotate, flip and crop" />
+  <img src="docs/screenshots/edit-tags.png" width="49%" alt="Music tag editor" />
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/preview-audio.png" width="80%" alt="Audio preview with album art" />
+  <img src="docs/screenshots/storage.png" width="49%" alt="Storage view: what takes up the space" />
+  <img src="docs/screenshots/duplicates.png" width="49%" alt="Duplicate finder" />
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/preview-pdf.png" width="80%" alt="PDF preview" />
+  <img src="docs/screenshots/edit-markdown.png" width="49%" alt="Text and Markdown editor" />
+  <img src="docs/screenshots/details.png" width="49%" alt="Details of a selected file" />
+</p>
+
+### On a phone
+
+<p align="center">
+  <img src="docs/screenshots/mobile-list-view.png" width="32%" alt="List view on a phone" />
+  <img src="docs/screenshots/mobile-grid-view.png" width="32%" alt="Icons view on a phone" />
+  <img src="docs/screenshots/mobile-gallery-view.png" width="32%" alt="Gallery view on a phone" />
+</p>
+
+<details>
+<summary><b>Settings and sign-in</b></summary>
+<br />
+
+<p align="center">
+  <img src="docs/screenshots/user-settings.png" width="49%" alt="Profile settings" />
+  <img src="docs/screenshots/global-settings.png" width="49%" alt="Global settings" />
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/preview-epub.png" width="80%" alt="EPUB reader" />
+  <img src="docs/screenshots/login.png" width="49%" alt="Sign-in page" />
 </p>
 
-<p align="center">
-  <img src="docs/screenshots/preview-comic.png" width="80%" alt="Comic (CBZ / CBR) reader" />
-</p>
+</details>
 
-<p align="center">
-  <img src="docs/screenshots/preview-text.png" width="80%" alt="Text preview" />
-</p>
-
-<p align="center">
-  <img src="docs/screenshots/preview-markdown.png" width="80%" alt="Markdown preview" />
-</p>
-
-<p align="center">
-  <img src="docs/screenshots/edit-image.png" width="80%" alt="Image editor" />
-</p>
-
-<p align="center">
-  <img src="docs/screenshots/edit-markdown.png" width="80%" alt="Markdown editor" />
-</p>
-
-<p align="center">
-  <img src="docs/screenshots/edit-tags.png" width="80%" alt="Audio tag editor" />
-</p>
-
-<p align="center">
-  <img src="docs/screenshots/mobile-list-view.png" width="32%" alt="Mobile list view" />
-  <img src="docs/screenshots/mobile-grid-view.png" width="32%" alt="Mobile grid view" />
-  <img src="docs/screenshots/mobile-gallery-view.png" width="32%" alt="Mobile gallery view" />
-</p>
-
-<p align="center">
-  <img src="docs/screenshots/user-settings.png" width="80%" alt="Profile settings" />
-</p>
-
-<p align="center">
-  <img src="docs/screenshots/global-settings.png" width="80%" alt="Global settings" />
-</p>
-
-<p align="center">
-  <img src="docs/screenshots/login.png" width="80%" alt="Login" />
-</p>
+<sub>The library in these pictures is made up: its photos, films, music and comic were drawn for this README. The book is H. G. Wells's <i>The Time Machine</i>.</sub>
 
 ---
 

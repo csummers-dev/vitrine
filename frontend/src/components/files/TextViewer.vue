@@ -228,6 +228,34 @@ html.dark .text-viewer__pre {
 .markdown-body :deep(ol) {
   padding-left: 1.6em;
 }
+/* The app's reset takes the markers off every list. */
+.markdown-body :deep(ul) {
+  list-style: disc;
+}
+.markdown-body :deep(ul ul) {
+  list-style: circle;
+}
+.markdown-body :deep(ol) {
+  list-style: decimal;
+}
+.markdown-body :deep(li)::marker {
+  color: var(--color-ink-3);
+}
+.markdown-body :deep(li > ul),
+.markdown-body :deep(li > ol) {
+  margin-bottom: 0;
+}
+/* A task's checkbox stands where its marker would. */
+.markdown-body :deep(li:has(> input[type="checkbox"])) {
+  list-style: none;
+}
+.markdown-body :deep(li > input[type="checkbox"]) {
+  width: 14px;
+  height: 14px;
+  margin: 0 0.5em 0 -1.45em;
+  vertical-align: -0.12em;
+  accent-color: var(--color-accent);
+}
 .markdown-body :deep(li) {
   margin: 0.25em 0;
 }

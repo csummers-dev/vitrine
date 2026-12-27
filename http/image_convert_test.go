@@ -19,7 +19,7 @@ func TestIsConvertedImageExt(t *testing.T) {
 }
 
 func TestFfmpegScaleFilter(t *testing.T) {
-	if got := ffmpegScaleFilter(true); !strings.Contains(got, "crop=256:256") {
+	if got := ffmpegScaleFilter(true); !strings.Contains(got, "crop=384:384") {
 		t.Errorf("thumb filter = %q", got)
 	}
 	if got := ffmpegScaleFilter(false); !strings.Contains(got, "min(1080,iw)") ||

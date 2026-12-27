@@ -205,8 +205,8 @@ func createPreview(imgSvc ImgService, fileCache FileCache,
 			options = append(options, img.WithFormat(img.FormatJpeg))
 		}
 	case PreviewSizeThumb:
-		width = 256
-		height = 256
+		width = thumbSize
+		height = thumbSize
 		options = append(options, img.WithMode(img.ResizeModeFill), img.WithQuality(img.QualityLow), img.WithFormat(img.FormatJpeg))
 	default:
 		return nil, img.ErrUnsupportedFormat
@@ -227,13 +227,22 @@ func createPreview(imgSvc ImgService, fileCache FileCache,
 	return buf.Bytes(), nil
 }
 
+// thumbSize is the width and height of a thumbnail: enough for a gallery tile
+// on a sharp screen. Change thumbVersion with anything about how they look.
+const thumbSize = 384
+
+// thumbVersion is part of the thumbnails' cache keys, so that those made
+// another way aren't used again. The client's URLs have one as well
+// (THUMB_VERSION in api/files.ts), for those the browser keeps.
+const thumbVersion = "_v3"
+
 func previewCacheKey(f *files.FileInfo, previewSize PreviewSize) string {
 	key := fmt.Sprintf("%x%x%x", f.RealPath(), f.ModTime.Unix(), previewSize)
-	// Kept from before 4.0.1, these would still be wrong: TIFFs as TIFF, and
-	// photos' small pictures lying on their side.
-	ext := strings.ToLower(f.Extension)
-	if (previewSize == PreviewSizeBig && isTIFF(ext)) ||
-		(previewSize == PreviewSizeThumb && (ext == ".jpg" || ext == ".jpeg")) {
+	if previewSize == PreviewSizeThumb {
+		return key + thumbVersion
+	}
+	// TIFFs' big previews were kept as TIFF before 4.0.1.
+	if previewSize == PreviewSizeBig && isTIFF(f.Extension) {
 		key += "_v2"
 	}
 	return key
