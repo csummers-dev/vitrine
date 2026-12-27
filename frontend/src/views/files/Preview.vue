@@ -543,18 +543,16 @@
                 v-if="isMarkdownFile"
                 type="button"
                 class="preview-text-btn"
-                :class="{ 'is-active': textRenderMarkdown }"
-                :aria-pressed="textRenderMarkdown"
+                :class="{ 'is-active': !textRenderMarkdown }"
+                :aria-pressed="!textRenderMarkdown"
                 @click="textRenderMarkdown = !textRenderMarkdown"
               >
                 <Icon
-                  :name="textRenderMarkdown ? 'code' : 'book-open'"
+                  name="code"
                   :size="14"
                   class="text-[var(--color-ink-2)]"
                 />
-                <span>{{
-                  textRenderMarkdown ? "Raw source" : "Rendered"
-                }}</span>
+                <span>Raw source</span>
               </button>
               <button
                 v-if="!(isMarkdownFile && textRenderMarkdown)"
@@ -565,11 +563,11 @@
                 @click="textSoftWrap = !textSoftWrap"
               >
                 <Icon
-                  :name="textSoftWrap ? 'wrap-text' : 'pilcrow'"
+                  name="wrap-text"
                   :size="14"
                   class="text-[var(--color-ink-2)]"
                 />
-                <span>{{ textSoftWrap ? "Soft wrap" : "No wrap" }}</span>
+                <span>Soft wrap</span>
               </button>
               <button
                 v-if="fileStore.req?.type === 'text'"
@@ -600,10 +598,8 @@
               :aria-pressed="epubDark"
               @click="toggleEpubDark"
             >
-              <Icon :name="epubDark ? 'sun' : 'moon'" :size="14" />
-              <span>{{
-                epubDark ? "Light book theme" : "Dark book theme"
-              }}</span>
+              <Icon name="moon" :size="14" />
+              <span>Dark book theme</span>
             </button>
           </template>
 
@@ -684,6 +680,7 @@ import { isComic as isComicFile, isExtractable } from "@/utils/archive";
 import { viewers } from "@/utils/viewers";
 import { isAudioTaggable } from "@/utils/audio";
 import { fileIcon, fileIconColor } from "@/utils/fileIcon";
+import { cameraName } from "@/utils/photo";
 import url from "@/utils/url";
 import { displayOrder } from "@/utils/listingOrder";
 import { throttle } from "lodash-es";
@@ -1017,7 +1014,7 @@ const loadImageExif = async (src: string) => {
       imageExif.value = null;
       return;
     }
-    const camera = [parsed.Make, parsed.Model].filter(Boolean).join(" ").trim();
+    const camera = cameraName(parsed.Make, parsed.Model);
     const focalLength =
       typeof parsed.FocalLength === "number"
         ? `${parsed.FocalLength} mm`

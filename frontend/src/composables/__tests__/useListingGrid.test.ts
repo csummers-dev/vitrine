@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import {
   useListingGrid,
   type ListingGridOptions,
@@ -72,6 +72,20 @@ describe("useListingGrid — measure() geometry", () => {
     expect(g.filesCols.value).toBe(5);
     expect(g.dirsTileH.value).toBe(156); // GRID_TILE_H fallback
     expect(g.filesTileH.value).toBe(156);
+  });
+
+  it("on a phone: icons three across, gallery two", () => {
+    vi.stubGlobal("innerWidth", 360);
+    const sec = fakeEl({ clientWidth: 324 });
+    const icons = useListingGrid(makeOpts({ dirsSectionEl: () => sec }));
+    icons.measure();
+    expect(icons.filesCols.value).toBe(3);
+    const gallery = useListingGrid(
+      makeOpts({ gallery: () => true, filesSectionEl: () => sec })
+    );
+    gallery.measure();
+    expect(gallery.filesCols.value).toBe(2);
+    vi.unstubAllGlobals();
   });
 
   it("falls back to the scroll-container width (minus #listing padding) when no section is mounted", () => {

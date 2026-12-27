@@ -103,6 +103,37 @@ func TestFillKeepsTheMiddle(t *testing.T) {
 	}
 }
 
+// Thumbnails average what they shrink: fine stripes turn gray. Taking the
+// nearest pixel instead gave jagged edges and moiré.
+func TestThumbnailIsSmooth(t *testing.T) {
+	src := image.NewGray(image.Rect(0, 0, 400, 400))
+	for i := range src.Pix {
+		src.Pix[i] = uint8(255 * (i % 2))
+	}
+	small, err := fill(src, 1, 50, 50, QualityLow.resampleFilter())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for x := range 50 {
+		if c := color.GrayModel.Convert(small.At(x, 25)).(color.Gray); c.Y < 126 || c.Y > 129 {
+			t.Fatalf("shrunk: %d at %d, want an even gray", c.Y, x)
+		}
+	}
+
+	// Enlarging blends from one pixel to the next instead of repeating them.
+	big, err := fill(quarters(4, 4), 1, 64, 64, QualityLow.resampleFilter())
+	if err != nil {
+		t.Fatal(err)
+	}
+	shades := map[color.Color]bool{}
+	for x := range 64 {
+		shades[big.At(x, 0)] = true
+	}
+	if len(shades) < 8 {
+		t.Errorf("enlarged: %d colors across, want a gradual change", len(shades))
+	}
+}
+
 // A flat color has to come out exactly as it went in, at any size and in every
 // band, and so does transparency.
 func TestResampleKeepsFlatColors(t *testing.T) {

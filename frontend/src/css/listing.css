@@ -918,6 +918,9 @@ html.dark :is(#listing, .fb-listing) .item .name.is-moving {
   display: flex;
   flex-direction: column;
   align-items: center;
+  /* Together with the size line, two lines of name just fit the tile. */
+  gap: 0;
+  flex-shrink: 0;
   width: 100%;
   min-width: 0;
 }
@@ -1108,7 +1111,7 @@ html.dark :is(#listing, .fb-listing) .item .name.is-moving {
   bottom: 0;
   left: 0;
   right: 0;
-  padding: 28px 12px 20px;
+  padding: 40px 12px 24px;
   background: var(--media-fade);
   color: white;
   font-size: 12px;
@@ -1161,6 +1164,7 @@ html.dark :is(#listing, .fb-listing) .item .name.is-moving {
 /* Tight separator — single spaces around · (matches mockup natural-text spacing) */
 :is(#listing, .fb-listing).mosaic.gallery .item__meta .item__modified::before {
   content: " · ";
+  margin: 0;
   white-space: pre;
 }
 
@@ -1171,17 +1175,18 @@ html.dark :is(#listing, .fb-listing) .item .name.is-moving {
 
 /* ── F. Per-type overlay styling ─────────────────────────────
  * Images, videos, folders: dark gradient + white text (default rules above)
- * Non-image files (PDFs, docs, etc): light gradient + dark text
- *   — readable against the colored squircle background  */
+ * Files with a plain icon: light gradient + dark text
+ *   — readable against the colored squircle background. A PDF, book, album or
+ *   comic with a cover is a picture like any other, so it isn't one of them. */
 :is(#listing, .fb-listing).mosaic.gallery
-  .item:not([data-dir="true"]):not([data-type="image"]):not([data-type="video"])
+  .item:not([data-dir="true"], :has(.item__icon img))
   .item__name-text {
   background: var(--media-fade-soft);
   color: var(--color-ink-1);
 }
 
 :is(#listing, .fb-listing).mosaic.gallery
-  .item:not([data-dir="true"]):not([data-type="image"]):not([data-type="video"])
+  .item:not([data-dir="true"], :has(.item__icon img))
   .item__meta {
   color: var(--color-ink-3);
 }
@@ -1203,7 +1208,7 @@ html.dark :is(#listing, .fb-listing) .item .name.is-moving {
 /* Only over a picture: folder and document tiles are light, where the
    dark chrome read as a solid grey block, so they keep the normal box. */
 :is(#listing, .fb-listing).mosaic.gallery
-  .item:is([data-type="image"], [data-type="video"])
+  .item:not([data-dir="true"]):has(.item__icon img)
   .item__select
   .item__checkbox {
   background: var(--media-chrome-soft);
@@ -1757,6 +1762,9 @@ html.dark :is(#listing, .fb-listing).mosaic .item[data-dir="true"] .item__icon {
    renders at full content width. Kept in sync with effectiveGalleryMin() in
    composables/useListingGrid.ts. */
 @media (max-width: 520px) {
+  :is(#listing, .fb-listing).mosaic .listing-section {
+    grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+  }
   :is(#listing, .fb-listing).mosaic.gallery .listing-section,
   :is(#listing, .fb-listing).mosaic.gallery .listing-section--dirs {
     grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));

@@ -13,6 +13,7 @@ describe("fileIcon", () => {
     expect(fileIcon({ name: "data.csv" })).toBe("sheet");
     expect(fileIcon({ name: "notes.md" })).toBe("file-pen-line");
     expect(fileIcon({ name: "main.go" })).toBe("code");
+    expect(fileIcon({ name: "novel.epub" })).toBe("book-open");
     expect(fileIcon({ name: "ARCHIVE.ZIP" })).toBe("file-archive");
   });
 
@@ -47,6 +48,15 @@ describe("fileIcon", () => {
   it("falls back to the generic file glyph when nothing matches", () => {
     expect(fileIcon({})).toBe("file");
     expect(fileIcon({ name: "mystery.qqq" })).toBe("file");
+    expect(fileIcon({ name: "mystery.qqq", type: "blob" })).toBe("file");
+  });
+
+  it("goes by the extension when the type is only blob (search results)", () => {
+    expect(fileIcon({ name: "bay.jpg", type: "blob" })).toBe("image");
+    expect(fileIcon({ name: "film.mkv", type: "blob" })).toBe("video");
+    expect(fileIconColor({ name: "song.flac", type: "blob" })).toBe(
+      "kind-audio"
+    );
     expect(fileIcon({ type: "somethingelse" })).toBe("file");
   });
 

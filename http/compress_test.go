@@ -3,6 +3,7 @@ package fbhttp
 import (
 	"compress/gzip"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -118,23 +119,25 @@ func TestPreviewCache(t *testing.T) {
 	}
 }
 
-// Previews kept by 4.0.0 that were wrong aren't used again; the rest are.
-func TestPreviewCacheKeyLeavesWrongOnesBehind(t *testing.T) {
+// Previews that an older version made another way aren't used again; the rest
+// are.
+func TestPreviewCacheKeyLeavesOldOnesBehind(t *testing.T) {
 	for _, c := range []struct {
 		ext  string
 		size PreviewSize
-		redo bool
+		want string
 	}{
-		{".tiff", PreviewSizeBig, true},
-		{".TIF", PreviewSizeBig, true},
-		{".tiff", PreviewSizeThumb, false},
-		{".JPG", PreviewSizeThumb, true},
-		{".jpg", PreviewSizeBig, false},
-		{".png", PreviewSizeThumb, false},
+		{".tiff", PreviewSizeBig, "_v2"},
+		{".TIF", PreviewSizeBig, "_v2"},
+		{".tiff", PreviewSizeThumb, thumbVersion},
+		{".JPG", PreviewSizeThumb, thumbVersion},
+		{".jpg", PreviewSizeBig, ""},
+		{".png", PreviewSizeThumb, thumbVersion},
 	} {
 		f := &files.FileInfo{Fs: afero.NewMemMapFs(), Path: "/p" + c.ext, Extension: c.ext}
-		if got := strings.HasSuffix(previewCacheKey(f, c.size), "_v2"); got != c.redo {
-			t.Errorf("%s %v: made again: %v", c.ext, c.size, got)
+		plain := fmt.Sprintf("%x%x%x", f.RealPath(), f.ModTime.Unix(), c.size)
+		if got := previewCacheKey(f, c.size); got != plain+c.want {
+			t.Errorf("%s %v: %q after the plain key, want %q", c.ext, c.size, strings.TrimPrefix(got, plain), c.want)
 		}
 	}
 }

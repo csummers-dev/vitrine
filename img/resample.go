@@ -37,6 +37,10 @@ var (
 		}
 		return 0
 	}}
+	// Only for enlarging, where the box filter would repeat pixels.
+	linearFilter = filter{support: 1, at: func(x float64) float64 {
+		return max(0, 1-math.Abs(x))
+	}}
 	lanczosFilter = filter{support: 3, at: func(x float64) float64 {
 		x = math.Abs(x)
 		if x >= 3 {
@@ -212,6 +216,9 @@ type weights struct {
 // contributions works out the weights for scaling a line of srcLen to dstLen.
 func contributions(srcLen, dstLen int, f filter) []weights {
 	ratio := float64(srcLen) / float64(dstLen)
+	if ratio < 1 && f.support == boxFilter.support {
+		f = linearFilter
+	}
 	out := make([]weights, dstLen)
 	if f.support == 0 || srcLen == dstLen {
 		for i := range out {

@@ -59,11 +59,15 @@ bmp
 */
 type Format int
 
-// jpegQuality is the quality of the JPEG previews and thumbnails.
-const jpegQuality = 95
+// The quality of JPEG previews, and of thumbnails: those are shown smaller than
+// they are, and a folder has many of them.
+const (
+	jpegQuality      = 95
+	jpegQualityThumb = 85
+)
 
-// encode writes a picture in this format.
-func (x Format) encode(out io.Writer, src image.Image) error {
+// encode writes a picture in this format. Only JPEG uses the quality.
+func (x Format) encode(out io.Writer, src image.Image, quality int) error {
 	switch x {
 	case FormatPng:
 		return png.Encode(out, src)
@@ -74,7 +78,7 @@ func (x Format) encode(out io.Writer, src image.Image) error {
 	case FormatBmp:
 		return bmp.Encode(out, src)
 	default:
-		return jpeg.Encode(out, src, &jpeg.Options{Quality: jpegQuality})
+		return jpeg.Encode(out, src, &jpeg.Options{Quality: quality})
 	}
 }
 
@@ -91,11 +95,7 @@ func (x Quality) resampleFilter() filter {
 	switch x {
 	case QualityHigh:
 		return lanczosFilter
-	case QualityMedium:
-		return boxFilter
-	case QualityLow:
-		return nearestFilter
-	default:
+	default: // QualityLow differs in its JPEGs, and in using a camera's thumbnail
 		return boxFilter
 	}
 }
@@ -199,7 +199,11 @@ func (s *Service) Resize(ctx context.Context, in io.Reader, width, height int, o
 	if err != nil {
 		return err
 	}
-	return config.format.encode(out, resized)
+	quality := jpegQuality
+	if config.quality == QualityLow {
+		quality = jpegQualityThumb
+	}
+	return config.format.encode(out, resized, quality)
 }
 
 func (s *Service) detectFormat(in io.Reader) (Format, io.Reader, error) {

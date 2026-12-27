@@ -362,10 +362,15 @@ export function getTranscodeURL(file: ResourceItem) {
   return createURL("api/transcode" + file.path, authParam());
 }
 
+// Goes up when the server starts making thumbnails another way: browsers keep
+// them for a month, so the old ones have to have another address.
+const THUMB_VERSION = 3;
+
 export function getPreviewURL(file: ResourceItem, size: string) {
   const params = {
     inline: "true",
     key: Date.parse(file.modified),
+    ...(size === "thumb" ? { v: THUMB_VERSION } : {}),
     ...authParam(),
   };
 

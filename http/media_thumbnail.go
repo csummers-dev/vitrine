@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -29,7 +30,7 @@ import (
 //
 // These ride the SAME /api/preview/thumb endpoint, disk cache (S1-7), and
 // imgSvc resize pipeline as image + video thumbnails. Each format yields a
-// raw cover image which we resize to a 256² JPEG and cache (keyed by real
+// raw cover image which we resize to a small square JPEG and cache (keyed by real
 // path + mtime). Any failure — no embedded art, parse error, missing
 // rasterizer — degrades to HTTP 501 so the row keeps its generic colored
 // icon. Nothing here is ever a hard dependency:
@@ -80,7 +81,7 @@ func pdfThumbnailsEnabled() bool {
 }
 
 func mediaThumbCacheKey(f *files.FileInfo, kind string) string {
-	return fmt.Sprintf("%s_thumb_%x%x", kind, f.RealPath(), f.ModTime.Unix())
+	return fmt.Sprintf("%s_thumb_%x%x%s", kind, f.RealPath(), f.ModTime.Unix(), thumbVersion)
 }
 
 // serveThumbJPEG writes a cached/freshly-built JPEG thumbnail.
@@ -99,7 +100,7 @@ func storeThumbAsync(fileCache FileCache, key string, data []byte) {
 }
 
 // resizeCoverThumb resizes raw cover bytes (any decodable image format) into
-// a 256² JPEG, matching the image-thumbnail dimensions exactly.
+// a small square JPEG, matching the image-thumbnail dimensions exactly.
 func resizeCoverThumb(imgSvc ImgService, raw []byte) ([]byte, error) {
 	buf := &bytes.Buffer{}
 	opts := []img.Option{
@@ -107,7 +108,7 @@ func resizeCoverThumb(imgSvc ImgService, raw []byte) ([]byte, error) {
 		img.WithQuality(img.QualityLow),
 		img.WithFormat(img.FormatJpeg),
 	}
-	if err := imgSvc.Resize(context.Background(), bytes.NewReader(raw), 256, 256, buf, opts...); err != nil {
+	if err := imgSvc.Resize(context.Background(), bytes.NewReader(raw), thumbSize, thumbSize, buf, opts...); err != nil {
 		return nil, err
 	}
 	return buf.Bytes(), nil
@@ -577,12 +578,12 @@ func renderPdfFirstPage(inputPath, label string) ([]byte, error) {
 	defer os.RemoveAll(tmpDir)
 	outRoot := path.Join(tmpDir, "page") // pdftoppm appends ".png"
 
-	// -singlefile renders only the first page; -scale-to caps the long edge
-	// at 512 px (plenty for a 256² thumb).
+	// -singlefile renders only the first page; -scale-to caps the long edge,
+	// at twice the thumbnail for a page that is cut to a square.
 	cmd := exec.CommandContext(ctx, bin,
 		"-png",
 		"-singlefile",
-		"-scale-to", "512",
+		"-scale-to", strconv.Itoa(2*thumbSize),
 		inputPath,
 		outRoot,
 	)

@@ -223,11 +223,13 @@
   --reader-dark-line: rgba(255, 255, 255, 0.08);
   --reader-dark-hover: rgba(255, 255, 255, 0.05);
   --reader-dark-selected: rgba(255, 255, 255, 0.1);
-  /* Bottom-up fade behind captions on photo tiles and video. */
+  /* Bottom-up fade behind captions on photo tiles and video. White text on
+     its lower half meets 4.5:1 even over a white picture. */
   --media-fade: linear-gradient(
     to top,
-    rgba(0, 0, 0, 0.7) 0%,
-    rgba(0, 0, 0, 0.3) 50%,
+    rgba(0, 0, 0, 0.74) 0%,
+    rgba(0, 0, 0, 0.56) 52%,
+    rgba(0, 0, 0, 0.2) 80%,
     rgba(0, 0, 0, 0) 100%
   );
   --media-fade-soft: linear-gradient(

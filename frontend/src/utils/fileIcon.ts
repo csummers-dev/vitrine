@@ -107,7 +107,8 @@ const BY_EXT: Record<string, string> = {
   ".md": "file-pen-line",
   ".markdown": "file-pen-line",
 
-  // Comic books
+  // Books and comics
+  ".epub": "book-open",
   ".cbz": "book-open",
   ".cbr": "book-open",
 };
@@ -300,12 +301,12 @@ function getExt(name: string): string | null {
 }
 
 /** Resolve the effective `type` bucket: the explicit one if known, else
- *  inferred from a media extension. */
+ *  inferred from a media extension. "blob" only says that it isn't known. */
 function resolveType(
   type: string | undefined,
   ext: string | null
 ): string | undefined {
-  if (type && BY_TYPE[type]) return type;
+  if (type && type !== "blob" && BY_TYPE[type]) return type;
   if (ext && EXT_TO_TYPE[ext]) return EXT_TO_TYPE[ext];
   return type;
 }
