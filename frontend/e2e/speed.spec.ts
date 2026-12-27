@@ -22,6 +22,10 @@ test("a folder opened before shows at once, then catches up", async ({
   });
   fake.fs.delete("/Documents/notes.txt");
   fake.delays["/resources/Documents"] = 2500;
+  // A drawing is timed one frame after its rows appear: let the last one be.
+  await app.evaluate(
+    `new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r))))`
+  );
   await app.evaluate(`performance.clearMeasures()`);
 
   await row(app, "Documents").dblclick();
