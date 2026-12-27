@@ -2,6 +2,35 @@
 
 All notable changes to **vitrine**.
 
+## v4.0.2 — Sharper and easier to read
+
+- **Sharper thumbnails.** They're half as large again and properly smoothed,
+  where edges used to be jagged, and still take less space than before. This
+  covers pictures, videos, PDFs, books, comics and album covers. Thumbnails are
+  made again as you open each folder, so its first visit takes a little longer.
+  The old ones stay in the cache folder; it's safe to empty if you want the
+  space back.
+  Photos that carry a small picture from the camera still use that one.
+- **Captions in the gallery are easy to read** over a bright photo, and over the
+  cover of a PDF, book, album or comic, where the size and date all but
+  vanished in the dark theme.
+
+### Fixes
+
+- **Lists in Markdown files** have their bullets and numbers again, and task
+  lists line up.
+- **Icons view:** a name on two lines no longer runs into the size below it.
+  Smaller phones show three across instead of two.
+- **Photo details** name the camera's maker once ("Canon EOS R6", not "Canon
+  Canon EOS R6").
+- **The command palette** shows what kind of file it found, not the same icon
+  for pictures, videos and music. Books have an icon of their own.
+- **"Raw source", "Soft wrap" and "Dark book theme"** are lit when they are on.
+  Their names used to change as well, so a lit button said the opposite.
+- **Cancelling all uploads** asks in the app instead of a browser pop-up, and
+  the uploads go on while you decide.
+- New screenshots in the README.
+
 ## v4.0.1 — Faster browsing
 
 - **Large folders open much faster, above all on hard disks.** Opening a folder
