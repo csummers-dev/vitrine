@@ -417,9 +417,12 @@ export interface FolderSize {
   size: number;
   computedAt: string;
 }
-export async function folderSize(url: string): Promise<FolderSize> {
+export async function folderSize(
+  url: string,
+  signal?: AbortSignal
+): Promise<FolderSize> {
   url = removePrefix(url);
-  const res = await fetchURL(`/api/folder-size${url}`, {});
+  const res = await fetchURL(`/api/folder-size${url}`, { signal });
   return res.json();
 }
 

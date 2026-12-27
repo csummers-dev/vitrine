@@ -2,11 +2,13 @@ package img
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/binary"
 	"errors"
 	"fmt"
 	"image"
 	"image/draw"
+	"image/jpeg"
 	"io"
 	"math"
 	"runtime"
@@ -367,4 +369,24 @@ func orient(src *image.RGBA, orientation int) *image.RGBA {
 		}
 	}
 	return out
+}
+
+// turnThumbnail turns the thumbnail a camera stored in a picture the right way
+// up. It's stored as the sensor saw it, like the picture itself.
+func turnThumbnail(thm []byte, orientation int) ([]byte, error) {
+	if orientation <= 1 {
+		return thm, nil
+	}
+	src, _, err := decode(bytes.NewReader(thm))
+	if err != nil {
+		return nil, err
+	}
+	b := src.Bounds()
+	out, err := scaled(src, b, orientation, b.Dx(), b.Dy(), nearestFilter)
+	if err != nil {
+		return nil, err
+	}
+	buf := &bytes.Buffer{}
+	err = jpeg.Encode(buf, out, &jpeg.Options{Quality: jpegQuality})
+	return buf.Bytes(), err
 }

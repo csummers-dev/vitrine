@@ -240,3 +240,30 @@ func TestDecodeBrokenPicture(t *testing.T) {
 		}
 	}
 }
+
+func TestTurnThumbnail(t *testing.T) {
+	var b bytes.Buffer
+	if err := jpeg.Encode(&b, quarters(64, 32), &jpeg.Options{Quality: 100}); err != nil {
+		t.Fatal(err)
+	}
+	if same, err := turnThumbnail(b.Bytes(), 1); err != nil || !bytes.Equal(same, b.Bytes()) {
+		t.Errorf("upright: changed (%v)", err)
+	}
+	turned, err := turnThumbnail(b.Bytes(), 6)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := jpeg.Decode(bytes.NewReader(turned))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Bounds().Size() != image.Pt(32, 64) {
+		t.Errorf("size %v", m.Bounds())
+	}
+	if c := corners(m); c[1].R < 240 || c[1].G > 15 { // red was top left
+		t.Errorf("corners %v", c)
+	}
+	if _, err := turnThumbnail([]byte("not a picture"), 6); err == nil {
+		t.Error("broken thumbnail: no error")
+	}
+}

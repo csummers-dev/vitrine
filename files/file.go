@@ -18,9 +18,11 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/spf13/afero"
@@ -51,8 +53,10 @@ type FileInfo struct {
 	Content    string            `json:"content,omitempty"`
 	Checksums  map[string]string `json:"checksums,omitempty"`
 	Token      string            `json:"token,omitempty"`
-	currentDir []os.FileInfo     `json:"-"`
 	Resolution *ImageResolution  `json:"resolution,omitempty"`
+
+	inListing  bool // one of a folder's files, not a file that was opened
+	headerRead bool // its type took reading the file
 }
 
 // FileOptions are the options when getting a file info.
@@ -66,6 +70,9 @@ type FileOptions struct {
 	Token      string
 	Checker    rules.Checker
 	Content    bool
+	// TypeOnly skips what only the file's own page needs (a video's
+	// subtitles), for a caller that has to know no more than its type.
+	TypeOnly bool
 }
 
 type ImageResolution struct {
@@ -89,6 +96,10 @@ func NewFileInfo(opts *FileOptions) (*FileInfo, error) {
 	// Do not expose the name of root directory.
 	if file.Path == "/" {
 		file.Name = ""
+	}
+
+	if opts.TypeOnly && !file.IsDir {
+		return file, file.detectListedType(opts.ReadHeader)
 	}
 
 	if opts.Expand {
@@ -247,6 +258,7 @@ func (i *FileInfo) detectType(modify, saveContent, readHeader bool, calcImgRes b
 	header := func() []byte {
 		if !bufferRead && readHeader {
 			buffer = i.readFirstBytes()
+			i.headerRead = buffer != nil
 			bufferRead = true
 		}
 		return buffer
@@ -265,7 +277,9 @@ func (i *FileInfo) detectType(modify, saveContent, readHeader bool, calcImgRes b
 	switch {
 	case strings.HasPrefix(mimetype, "video"):
 		i.Type = "video"
-		i.detectSubtitles()
+		if !i.inListing { // the player asks for one file's; a listing for none
+			i.detectSubtitles()
+		}
 		return nil
 	case strings.HasPrefix(mimetype, "audio"):
 		i.Type = "audio"
@@ -308,7 +322,7 @@ func (i *FileInfo) detectType(modify, saveContent, readHeader bool, calcImgRes b
 		i.Type = "blob"
 	case mimetype != "application/octet-stream" &&
 		(strings.HasPrefix(mimetype, "text") || !isBinary(header())) &&
-		i.Size <= 10*1024*1024: // 10 MB
+		i.Size <= maxTextSize:
 		i.Type = "text"
 
 		if !modify {
@@ -392,15 +406,9 @@ func (i *FileInfo) detectSubtitles() {
 
 	// detect multiple languages. Base*.vtt
 	parentDir := strings.TrimRight(i.Path, i.Name)
-	var dir []os.FileInfo
-	if len(i.currentDir) > 0 {
-		dir = i.currentDir
-	} else {
-		var err error
-		dir, err = afero.ReadDir(i.Fs, parentDir)
-		if err != nil {
-			return
-		}
+	dir, err := readDir(i.Fs, parentDir)
+	if err != nil {
+		return
 	}
 
 	base := strings.TrimSuffix(i.Name, ext)
@@ -493,16 +501,15 @@ func (i *FileInfo) readListing(checker rules.Checker, readHeader bool, calcImgRe
 		}
 
 		file := &FileInfo{
-			Fs:         i.Fs,
-			Name:       name,
-			Size:       f.Size(),
-			ModTime:    f.ModTime(),
-			Mode:       f.Mode(),
-			IsDir:      f.IsDir(),
-			IsSymlink:  isSymlink,
-			Extension:  filepath.Ext(name),
-			Path:       fPath,
-			currentDir: dir,
+			Fs:        i.Fs,
+			Name:      name,
+			Size:      f.Size(),
+			ModTime:   f.ModTime(),
+			Mode:      f.Mode(),
+			IsDir:     f.IsDir(),
+			IsSymlink: isSymlink,
+			Extension: filepath.Ext(name),
+			Path:      fPath,
 		}
 
 		if !file.IsDir && strings.HasPrefix(mime.TypeByExtension(file.Extension), "image/") && calcImgRes &&
@@ -518,47 +525,32 @@ func (i *FileInfo) readListing(checker rules.Checker, readHeader bool, calcImgRe
 		entries = append(entries, entry{file: file, isInvalidLink: isInvalidLink})
 	}
 
-	// Phase 2 — detect file types CONCURRENTLY. Per-file detection is
-	// dominated by readFirstBytes() opening the file to sniff its header,
-	// which is a network round-trip on remote/NAS mounts — so a directory
-	// with thousands of files used to be thousands of *sequential* opens
-	// (15 s+ for ~2k files). A bounded worker pool turns that into N/workers
-	// of wall-clock time. Each goroutine mutates only its own FileInfo and
-	// its own slot in `dropped`, so there's no shared mutable state and no
-	// lock is needed; the listing is assembled in deterministic order below.
+	// Phase 2 — detect file types, several at a time: a file whose type its
+	// name doesn't settle has to be read (see detectListedType). Each call
+	// touches only its own file and its own slot in `dropped`.
 	dropped := make([]bool, len(entries))
-	const maxWorkers = 16
-	sem := make(chan struct{}, maxWorkers)
-	var wg sync.WaitGroup
-	for idx := range entries {
-		e := entries[idx]
-		if e.file.IsDir {
-			continue
+	forEach(len(entries), func(idx int) {
+		file := entries[idx].file
+		switch {
+		case file.IsDir:
+			return
+		case entries[idx].isInvalidLink:
+			file.Type = "invalid_link"
+			return
 		}
-		if e.isInvalidLink {
-			e.file.Type = "invalid_link"
-			continue
-		}
-		wg.Add(1)
-		sem <- struct{}{}
-		go func(idx int, file *FileInfo) {
-			defer wg.Done()
-			defer func() { <-sem }()
-			if err := file.detectType(true, false, readHeader, calcImgRes); err != nil {
-				// RC-17: a single file failing type detection must NOT 500
-				// the whole listing. The common trigger is the file being
-				// moved/deleted between readdir and now (detectType opens
-				// it to sniff the MIME type). Drop a vanished file; keep
-				// any other failure in the listing with no detected type.
-				if errors.Is(err, fs.ErrNotExist) {
-					dropped[idx] = true
-					return
-				}
-				log.Printf("Skipping type detection for %s: %v", file.Path, err)
+		if err := file.detectListedType(readHeader); err != nil {
+			// RC-17: a single file failing type detection must NOT 500
+			// the whole listing. The common trigger is the file being
+			// moved/deleted between readdir and now (detectType opens
+			// it to sniff the MIME type). Drop a vanished file; keep
+			// any other failure in the listing with no detected type.
+			if errors.Is(err, fs.ErrNotExist) {
+				dropped[idx] = true
+				return
 			}
-		}(idx, e.file)
-	}
-	wg.Wait()
+			log.Printf("Skipping type detection for %s: %v", file.Path, err)
+		}
+	})
 
 	// Phase 3 — assemble the listing in the original (deterministic) order;
 	// ApplySort orders it afterward.
@@ -579,26 +571,13 @@ func (i *FileInfo) readListing(checker rules.Checker, readHeader bool, calcImgRe
 	return nil
 }
 
+// readDir lists a folder, sorted by name. The files are examined several at a
+// time: on a disk each one may be a seek. One that can't be read is left out.
 func readDir(afs afero.Fs, dirname string) ([]os.FileInfo, error) {
-	dir, err := afero.ReadDir(afs, dirname)
-	if err == nil {
-		return dir, nil
-	}
-
-	dir, fallbackErr := readDirNames(afs, dirname)
-	if fallbackErr != nil {
-		return nil, err
-	}
-
-	return dir, nil
-}
-
-func readDirNames(afs afero.Fs, dirname string) ([]os.FileInfo, error) {
 	file, err := afs.Open(dirname)
 	if err != nil {
 		return nil, err
 	}
-
 	names, err := file.Readdirnames(-1)
 	if closeErr := file.Close(); err == nil && closeErr != nil {
 		err = closeErr
@@ -606,21 +585,40 @@ func readDirNames(afs afero.Fs, dirname string) ([]os.FileInfo, error) {
 	if err != nil {
 		return nil, err
 	}
-
 	sort.Strings(names)
-	dir := make([]os.FileInfo, 0, len(names))
-	for _, name := range names {
-		fPath := path.Join(dirname, name)
+
+	infos := make([]os.FileInfo, len(names))
+	forEach(len(names), func(n int) {
+		fPath := path.Join(dirname, names[n])
 		info, err := lstatIfPossible(afs, fPath)
 		if err != nil {
-			log.Printf("Skipping inaccessible file %s: %v", fPath, err)
-			continue
+			if !errors.Is(err, fs.ErrNotExist) { // gone since: nothing to say
+				log.Printf("Skipping inaccessible file %s: %v", fPath, err)
+			}
+			return
 		}
+		infos[n] = info
+	})
+	return slices.DeleteFunc(infos, func(f os.FileInfo) bool { return f == nil }), nil
+}
 
-		dir = append(dir, info)
+// listWorkers is how many files of a folder are examined at a time.
+const listWorkers = 16
+
+// forEach calls fn for 0 to n-1, several at a time.
+func forEach(n int, fn func(int)) {
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	for range min(n, listWorkers) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := int(next.Add(1)) - 1; i < n; i = int(next.Add(1)) - 1 {
+				fn(i)
+			}
+		}()
 	}
-
-	return dir, nil
+	wg.Wait()
 }
 
 func lstatIfPossible(afs afero.Fs, name string) (os.FileInfo, error) {

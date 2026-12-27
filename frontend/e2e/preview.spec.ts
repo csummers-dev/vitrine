@@ -28,7 +28,7 @@ test("next and previous follow the listing's order", async ({ app, fake }) => {
   for (const n of ["c", "a", "b"])
     fake.changeOnDisk(`/Photos/${n}.jpg`, "not really a jpeg");
   fake.reverseListings = true;
-  await row(app, "Photos").dblclick();
+  await app.goto("/files/Photos/"); // the root may have been listed already
   await row(app, "a.jpg").dblclick();
   await expect(app).toHaveURL(/a\.jpg$/);
 

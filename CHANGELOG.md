@@ -2,6 +2,36 @@
 
 All notable changes to **vitrine**.
 
+## v4.0.1 — Faster browsing
+
+- **Large folders open much faster, above all on hard disks.** Opening a folder
+  read the start of every file whose kind its name doesn't settle: books,
+  comics, archives, subtitles, `.nfo`. One with 1,900 EPUBs took 15 seconds.
+  A listing now goes by the name where it can and remembers the rest. Opening a
+  file still looks inside it.
+- **Folders full of videos** no longer have their subtitles matched just to be
+  listed: each video was compared with every file beside it, once for the list
+  and again for its thumbnail.
+- **A folder you opened before shows at once**, and is updated a moment later if
+  something changed. Scroll position and selection stay.
+- **Folder sizes no longer get in the way.** A screenful of slow sizes could use
+  up the browser's connections, so the next folder couldn't be asked for. Two
+  are measured at a time, leaving a folder stops its measuring, and an older
+  size is shown while it's measured again.
+- **Opening starts on the press**, not the second click: a folder is asked for,
+  and a file's viewer downloaded, while you're still double-clicking.
+- **Less to download.** Listings, styles and the PDF reader are sent compressed
+  (a listing shrinks to about a tenth), and the browser keeps thumbnails and the
+  app's own files until they change.
+
+### Fixes
+
+- **TIFF pictures open** in every browser; most showed a broken picture.
+- **Thumbnails of phone photos are the right way up.** The small picture inside
+  a photo was used as the camera stored it, often on its side.
+- **The toolbar can no longer slide out of view.** The keyboard focus could reach
+  the hidden selection bar and scroll the whole panel.
+
 ## v4.0.0 — A new interface, live updates and safer transfers
 
 > **Upgrading from 3.x:** the 3.x deprecation shims are gone. If you start

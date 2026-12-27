@@ -21,7 +21,10 @@ export interface ListingSortDeps {
     set: (key: string, value: unknown) => Promise<void> | void;
   };
   folderSizes: {
-    ensureMany: (folders: { path: string; mod: string }[]) => unknown;
+    ensureMany: (
+      folders: { path: string; mod: string }[],
+      signal?: AbortSignal
+    ) => unknown;
   };
   showError: (e: Error | string) => void;
 }
@@ -317,12 +320,15 @@ export function useListingSort(deps: ListingSortDeps) {
       by: fileStore.req?.sorting.by,
       reqItems: fileStore.req?.items,
     }),
-    ({ by, reqItems }) => {
+    ({ by, reqItems }, _old, onCleanup) => {
       if (by !== "size" || !reqItems) return;
+      const left = new AbortController();
+      onCleanup(() => left.abort());
       void deps.folderSizes.ensureMany(
         reqItems
           .filter((it) => it.isDir)
-          .map((d) => ({ path: d.url, mod: String(d.modified ?? "") }))
+          .map((d) => ({ path: d.url, mod: String(d.modified ?? "") })),
+        left.signal
       );
     },
     { immediate: true }

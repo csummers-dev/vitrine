@@ -9,6 +9,7 @@ import (
 	"image/jpeg"
 	"image/png"
 	"io"
+	"os"
 	"testing"
 
 	"github.com/spf13/afero"
@@ -473,4 +474,24 @@ func TestService_ResizeWebP(t *testing.T) {
 	_, format, err = image.DecodeConfig(buf)
 	require.NoError(t, err)
 	require.Equal(t, "png", format)
+}
+
+// A phone held upright stores its picture and the small one inside it sideways,
+// with a note to turn them. The small one was shown as stored.
+func TestService_ThumbnailInsideATurnedPicture(t *testing.T) {
+	raw, err := os.ReadFile("testdata/20130612_142406.jpg")
+	require.NoError(t, err)
+	// The orientation tag: "as is" becomes "a quarter turn clockwise".
+	asIs := []byte{0x12, 0x01, 0x03, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00}
+	at := bytes.Index(raw, asIs)
+	require.Positive(t, at)
+	raw[at+8] = 6
+
+	var out bytes.Buffer
+	err = New(1).Resize(context.Background(), bytes.NewReader(raw), 256, 256, &out,
+		WithMode(ResizeModeFill), WithQuality(QualityLow), WithFormat(FormatJpeg))
+	require.NoError(t, err)
+	small, _, err := image.Decode(&out)
+	require.NoError(t, err)
+	require.Equal(t, image.Pt(240, 320), small.Bounds().Size()) // stored as 320x240
 }

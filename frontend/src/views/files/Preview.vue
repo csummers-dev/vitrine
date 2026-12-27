@@ -681,6 +681,7 @@ import {
   transcodeEnabled,
 } from "@/utils/constants";
 import { isComic as isComicFile, isExtractable } from "@/utils/archive";
+import { viewers } from "@/utils/viewers";
 import { isAudioTaggable } from "@/utils/audio";
 import { fileIcon, fileIconColor } from "@/utils/fileIcon";
 import url from "@/utils/url";
@@ -727,27 +728,13 @@ import {
  * a homelab tool (most likely cause is offline / cache miss; reload
  * fixes it). Adding error UI is a future polish if needed.
  */
-const VideoViewer = defineAsyncComponent(
-  () => import("@/components/files/VideoViewer.vue")
-);
-const AudioViewer = defineAsyncComponent(
-  () => import("@/components/files/AudioViewer.vue")
-);
-const PdfViewer = defineAsyncComponent(
-  () => import("@/components/files/PdfViewer.vue")
-);
-const EpubViewer = defineAsyncComponent(
-  () => import("@/components/files/EpubViewer.vue")
-);
-const ComicViewer = defineAsyncComponent(
-  () => import("@/components/files/ComicViewer.vue")
-);
-const TextViewer = defineAsyncComponent(
-  () => import("@/components/files/TextViewer.vue")
-);
-const CsvViewer = defineAsyncComponent(
-  () => import("@/components/files/CsvViewer.vue")
-);
+const VideoViewer = defineAsyncComponent(viewers.video);
+const AudioViewer = defineAsyncComponent(viewers.audio);
+const PdfViewer = defineAsyncComponent(viewers.pdf);
+const EpubViewer = defineAsyncComponent(viewers.epub);
+const ComicViewer = defineAsyncComponent(viewers.comic);
+const TextViewer = defineAsyncComponent(viewers.text);
+const CsvViewer = defineAsyncComponent(viewers.csv);
 import { useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 
@@ -1177,7 +1164,7 @@ const livePreviewUrl = computed(() => {
   // always use the server's JPEG conversion, even at "full size".
   if (
     fileStore.req.type === "image" &&
-    (!fullSize.value || /\.(heic|heif|avif)$/i.test(fileStore.req.name))
+    (!fullSize.value || /\.(heic|heif|avif|tiff?)$/i.test(fileStore.req.name))
   ) {
     return api.getPreviewURL(fileStore.req, "big");
   }

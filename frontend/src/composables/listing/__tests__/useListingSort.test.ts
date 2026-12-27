@@ -124,8 +124,9 @@ describe("useListingSort", () => {
     expect(folderSizes.ensureMany).not.toHaveBeenCalled();
     await s.sortRaw("size", true);
     await nextTick();
-    expect(folderSizes.ensureMany).toHaveBeenCalledWith([
-      { path: "/files/A/", mod: "m1" },
-    ]);
+    expect(folderSizes.ensureMany).toHaveBeenCalledWith(
+      [{ path: "/files/A/", mod: "m1" }],
+      expect.any(AbortSignal)
+    );
   });
 });

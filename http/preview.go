@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/gorilla/mux"
@@ -67,8 +68,8 @@ func previewHandler(imgSvc ImgService, fileCache FileCache, enableThumbnails, re
 			Fs:         d.user.Fs,
 			Path:       target,
 			Modify:     d.user.Perm.Modify,
-			Expand:     true,
-			ReadHeader: d.server.TypeDetectionByHeader,
+			TypeOnly:   true,
+			ReadHeader: true,
 			Checker:    d,
 		})
 		if err != nil {
@@ -125,7 +126,7 @@ func handleImagePreview(
 	previewSize PreviewSize,
 	enableThumbnails, resizePreview bool,
 ) (int, error) {
-	if (previewSize == PreviewSizeBig && !resizePreview) ||
+	if (previewSize == PreviewSizeBig && !resizePreview && !isTIFF(file.Extension)) ||
 		(previewSize == PreviewSizeThumb && !enableThumbnails) {
 		return rawFileHandler(w, r, file)
 	}
@@ -155,10 +156,30 @@ func handleImagePreview(
 		}
 	}
 
-	w.Header().Set("Cache-Control", "private")
+	setPreviewCache(w, r, file)
+	if previewSize == PreviewSizeThumb || isTIFF(file.Extension) {
+		w.Header().Set("Content-Type", "image/jpeg") // whatever the file's name says
+	}
 	http.ServeContent(w, r, file.Name, file.ModTime, bytes.NewReader(resizedImage))
 
 	return 0, nil
+}
+
+// isTIFF: most browsers can't show a TIFF, so its preview is a JPEG.
+func isTIFF(ext string) bool {
+	return strings.EqualFold(ext, ".tif") || strings.EqualFold(ext, ".tiff")
+}
+
+// setPreviewCache lets the browser keep a preview without asking again when
+// the URL names the version of the file it shows (?key=, its time in ms): a
+// changed file gets another URL. A folder's cover comes from a file inside it,
+// whose time isn't the folder's, so that one is still checked each time.
+func setPreviewCache(w http.ResponseWriter, r *http.Request, file *files.FileInfo) {
+	if r.URL.Query().Get("key") == strconv.FormatInt(file.ModTime.UnixMilli(), 10) {
+		w.Header().Set("Cache-Control", "private, max-age=2592000, immutable")
+		return
+	}
+	w.Header().Set("Cache-Control", "private")
 }
 
 func createPreview(imgSvc ImgService, fileCache FileCache,
@@ -180,6 +201,9 @@ func createPreview(imgSvc ImgService, fileCache FileCache,
 		width = 1080
 		height = 1080
 		options = append(options, img.WithMode(img.ResizeModeFit), img.WithQuality(img.QualityMedium))
+		if isTIFF(file.Extension) {
+			options = append(options, img.WithFormat(img.FormatJpeg))
+		}
 	case PreviewSizeThumb:
 		width = 256
 		height = 256
@@ -204,7 +228,15 @@ func createPreview(imgSvc ImgService, fileCache FileCache,
 }
 
 func previewCacheKey(f *files.FileInfo, previewSize PreviewSize) string {
-	return fmt.Sprintf("%x%x%x", f.RealPath(), f.ModTime.Unix(), previewSize)
+	key := fmt.Sprintf("%x%x%x", f.RealPath(), f.ModTime.Unix(), previewSize)
+	// Kept from before 4.0.1, these would still be wrong: TIFFs as TIFF, and
+	// photos' small pictures lying on their side.
+	ext := strings.ToLower(f.Extension)
+	if (previewSize == PreviewSizeBig && isTIFF(ext)) ||
+		(previewSize == PreviewSizeThumb && (ext == ".jpg" || ext == ".jpeg")) {
+		key += "_v2"
+	}
+	return key
 }
 
 // isComicPreviewExt reports whether a file extension is a comic archive whose

@@ -85,7 +85,7 @@ func mediaThumbCacheKey(f *files.FileInfo, kind string) string {
 
 // serveThumbJPEG writes a cached/freshly-built JPEG thumbnail.
 func serveThumbJPEG(w http.ResponseWriter, r *http.Request, file *files.FileInfo, thumb []byte) {
-	w.Header().Set("Cache-Control", "private")
+	setPreviewCache(w, r, file)
 	w.Header().Set("Content-Type", "image/jpeg")
 	http.ServeContent(w, r, "thumb.jpg", file.ModTime, bytes.NewReader(thumb))
 }
